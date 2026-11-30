@@ -24,6 +24,7 @@ const TextType = ({
   hideCursorWhileTyping = false,
   cursorClassName = "",
   cursorBlinkDuration = 0.5,
+  cursorCharacter = "|",
   textColors = [],
   variableSpeed,
   onSentenceComplete,

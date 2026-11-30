@@ -1,13 +1,11 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { X, Copy, Check, Braces } from "lucide-react";
-import { useThemeStyles } from "../utils/useThemeStyles";
 import HtmlPreview from "./HtmlPreview";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 
 const TemplatePreviewModal = ({ isOpen, template, previewMode, onClose }) => {
-  const { card, border, foreground, mutedForeground, background, primary } =
-    useThemeStyles();
-
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -42,29 +40,22 @@ const TemplatePreviewModal = ({ isOpen, template, previewMode, onClose }) => {
     }
   };
 
-  // Extract template variables from HTML
   const extractTemplateVariables = (html) => {
     if (!html) return [];
-
     const variablePatterns = [
-      /\{\{([^}]+)\}\}/g, // {{variable}}
-      /\$\{([^}]+)\}/g, // ${variable}
-      /%([A-Z_][A-Z0-9_]*)%/g, // %VARIABLE%
-      /\[([A-Z_][A-Z0-9_]*)\]/g, // [VARIABLE]
+      /\{\{([^}]+)\}\}/g,
+      /\$\{([^}]+)\}/g,
+      /%([A-Z_][A-Z0-9_]*)%/g,
+      /\[([A-Z_][A-Z0-9_]*)\]/g,
     ];
-
     const variables = new Set();
-
     variablePatterns.forEach((pattern) => {
       let match;
       while ((match = pattern.exec(html)) !== null) {
         const varName = match[1].trim();
-        if (varName) {
-          variables.add(varName);
-        }
+        if (varName) variables.add(varName);
       }
     });
-
     return Array.from(variables).sort();
   };
 
@@ -78,109 +69,80 @@ const TemplatePreviewModal = ({ isOpen, template, previewMode, onClose }) => {
     <AnimatePresence>
       {isOpen && (
         <motion.div
-          className="fixed inset-0 z-50 flex items-center justify-center px-2 bg-black/50 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
         >
           <motion.div
-            className="relative w-full max-w-2xl rounded-2xl shadow-xl p-4 sm:p-5 max-h-[80vh] overflow-y-auto"
-            style={{
-              backgroundColor: card.color,
-              border: `1px solid ${border.color}`,
-              color: foreground.color,
-            }}
-            initial={{ scale: 0.9, opacity: 0, y: 40 }}
+            className="relative w-full max-w-2xl rounded-lg border border-border bg-card p-6 shadow-2xl max-h-[85vh] overflow-y-auto text-card-foreground"
+            initial={{ scale: 0.95, opacity: 0, y: 20 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
-            exit={{ scale: 0.9, opacity: 0, y: 40 }}
-            transition={{ duration: 0.25, ease: "easeOut" }}
+            exit={{ scale: 0.95, opacity: 0, y: 20 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
             onClick={(e) => e.stopPropagation()}
           >
-            {/* CLOSE BUTTON */}
-            <button
+            {/* Close button */}
+            <Button
+              variant="ghost"
+              size="icon"
               onClick={onClose}
-              className="absolute top-4 right-4 flex items-center justify-center w-9 h-9 rounded-full transition-opacity hover:opacity-80"
-              style={{
-                backgroundColor: background.color,
-                color: foreground.color,
-                border: `1px solid ${border.color}`,
-              }}
+              className="absolute top-4 right-4 h-8 w-8 rounded-md text-muted-foreground hover:text-foreground"
               aria-label="Close modal"
             >
-              <X size={18} />
-            </button>
+              <X size={16} />
+            </Button>
 
-            {/* HEADER */}
-            <h2 className="text-xl font-semibold mb-1 pr-10">
-              {template.subject}
-            </h2>
+            {/* Header */}
+            <div className="pr-10 mb-4">
+              <h2 className="text-lg font-semibold tracking-tight text-foreground">
+                {template.subject}
+              </h2>
+              <div className="flex items-center gap-2 mt-1">
+                <Badge variant="outline" className="text-[10px] font-mono uppercase">
+                  {template.visibility}
+                </Badge>
+                <span className="text-xs text-muted-foreground">•</span>
+                <span className="text-xs text-muted-foreground capitalize font-mono">
+                  {template.status}
+                </span>
+              </div>
+            </div>
 
-            <p
-              className="text-xs mb-4"
-              style={{ color: mutedForeground.color }}
-            >
-              {template.visibility.toUpperCase()} • {template.status}
-            </p>
-
-            {/* CONTENT SWITCH */}
+            {/* Content switch */}
             {previewMode === "template" && (
-              <div
-                className="rounded-lg overflow-hidden"
-                style={{
-                  backgroundColor: "white",
-                  border: `1px solid ${border.color}`,
-                  height: "500px",
-                }}
-              >
-                <HtmlPreview 
-                  html={template.html} 
-                  scale={1} 
-                  pointerEvents="auto"
-                />
+              <div className="rounded-lg border border-border bg-white overflow-hidden h-[500px]">
+                <HtmlPreview html={template.html} scale={1} pointerEvents="auto" />
               </div>
             )}
 
             {previewMode === "details" && (
               <div className="space-y-4">
-                {/* Template Details */}
-                <div
-                  className="p-4 rounded-lg text-sm space-y-3"
-                  style={{
-                    backgroundColor: background.color,
-                    border: `1px solid ${border.color}`,
-                  }}
-                >
+                {/* Details box */}
+                <div className="p-4 rounded-lg border border-border bg-muted/30 text-xs space-y-3 font-mono">
                   <div>
-                    <span
-                      className="text-xs block mb-1"
-                      style={{ color: mutedForeground.color }}
-                    >
+                    <span className="text-[10px] text-muted-foreground uppercase tracking-wider block mb-1">
                       Template ID
                     </span>
                     <div className="flex items-center gap-2">
-                      <p className="font-medium break-all flex-1">
+                      <p className="font-semibold text-foreground break-all flex-1">
                         {template.templateId}
                       </p>
-                      <button
+                      <Button
+                        variant="outline"
+                        size="icon"
                         onClick={handleCopyTemplateId}
-                        className="flex items-center justify-center w-8 h-8 rounded-lg transition-all hover:opacity-80 flex-shrink-0"
-                        style={{
-                          border: `1px solid ${border.color}`,
-                          color: copied ? "#fff" : foreground.color,
-                        }}
-                        aria-label="Copy template ID"
+                        className="h-7 w-7 shrink-0"
+                        title="Copy template ID"
                       >
-                        {copied ? <Check size={16} /> : <Copy size={16} />}
-                      </button>
+                        {copied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+                      </Button>
                     </div>
                   </div>
 
                   <div>
-                    <span
-                      className="text-xs block mb-1"
-                      style={{ color: mutedForeground.color }}
-                    >
+                    <span className="text-[10px] text-muted-foreground uppercase tracking-wider block mb-1">
                       Owner
                     </span>
                     <div className="flex items-center gap-2">
@@ -188,114 +150,51 @@ const TemplatePreviewModal = ({ isOpen, template, previewMode, onClose }) => {
                         <img
                           src={template.owner.profilePic}
                           alt={template.owner.name}
-                          className="w-6 h-6 rounded-full object-cover"
+                          className="w-5 h-5 rounded-full object-cover"
                         />
                       )}
-                      <p className="font-medium">
+                      <p className="font-medium text-foreground">
                         {template.owner?.name || "Unknown"}
                       </p>
                     </div>
                   </div>
 
                   <div>
-                    <span
-                      className="text-xs block mb-1"
-                      style={{ color: mutedForeground.color }}
-                    >
-                      Created At
+                    <span className="text-[10px] text-muted-foreground uppercase tracking-wider block mb-1">
+                      Created
                     </span>
-                    <p className="font-medium">
+                    <p className="text-muted-foreground">
                       {new Date(template.createdAt).toLocaleString()}
                     </p>
                   </div>
-
-                  {template.updatedAt && (
-                    <div>
-                      <span
-                        className="text-xs block mb-1"
-                        style={{ color: mutedForeground.color }}
-                      >
-                        Last Updated
-                      </span>
-                      <p className="font-medium">
-                        {new Date(template.updatedAt).toLocaleString()}
-                      </p>
-                    </div>
-                  )}
-
-                  <div>
-                    <span
-                      className="text-xs block mb-1"
-                      style={{ color: mutedForeground.color }}
-                    >
-                      Visibility
-                    </span>
-                    <p className="font-medium capitalize">
-                      {template.visibility}
-                    </p>
-                  </div>
-
-                  <div>
-                    <span
-                      className="text-xs block mb-1"
-                      style={{ color: mutedForeground.color }}
-                    >
-                      Status
-                    </span>
-                    <p className="font-medium capitalize">{template.status}</p>
-                  </div>
                 </div>
 
-                {/* Template Variables Section */}
-                <div
-                  className="p-4 rounded-lg text-sm"
-                  style={{
-                    backgroundColor: background.color,
-                    border: `1px solid ${border.color}`,
-                  }}
-                >
-                  <div className="flex items-center gap-2 mb-3">
-                    <Braces size={16} style={{ color: primary.color }} />
-                    <span
-                      className="text-xs font-semibold"
-                      style={{ color: foreground.color }}
-                    >
-                      Template Variables
-                    </span>
-                    <span
-                      className="text-xs px-2 py-0.5 rounded-full"
-                      style={{
-                        backgroundColor: card.color,
-                        color: mutedForeground.color,
-                        border: `1px solid ${border.color}`,
-                      }}
-                    >
+                {/* Variables box */}
+                <div className="p-4 rounded-lg border border-border bg-muted/30 text-xs">
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                      <Braces size={15} />
+                      <span>Template Variables</span>
+                    </div>
+                    <Badge variant="secondary" className="font-mono text-[10px]">
                       {templateVariables.length}
-                    </span>
+                    </Badge>
                   </div>
 
                   {templateVariables.length > 0 ? (
                     <div className="flex flex-wrap gap-2">
-                      {templateVariables.map((variable, index) => (
+                      {templateVariables.map((v, i) => (
                         <span
-                          key={index}
-                          className="px-3 py-1.5 rounded-lg text-xs font-mono"
-                          style={{
-                            backgroundColor: card.color,
-                            border: `1px solid ${border.color}`,
-                            color: foreground.color,
-                          }}
+                          key={i}
+                          className="px-2.5 py-1 rounded border border-border bg-background font-mono text-[11px] text-foreground"
                         >
-                          {variable}
+                          {v}
                         </span>
                       ))}
                     </div>
                   ) : (
-                    <p
-                      className="text-xs text-center py-4"
-                      style={{ color: mutedForeground.color }}
-                    >
-                      No dynamic variables found in this template
+                    <p className="text-xs text-muted-foreground py-2">
+                      No dynamic variables found in this template.
                     </p>
                   )}
                 </div>

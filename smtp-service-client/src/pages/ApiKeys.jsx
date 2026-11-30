@@ -12,21 +12,15 @@ import {
   AlertTriangle,
   Plus,
 } from "lucide-react";
-import { useThemeStyles } from "../utils/useThemeStyles";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import PageHeader from "@/components/site/page-header";
 
 const ApiKeys = ({ embedded = false }) => {
   const { apiKeys, loading, createApiKey, deleteApiKey, toggleApiKey } =
     useApiKeys();
-
-  const {
-    background,
-    card,
-    border,
-    primary,
-    primaryForeground,
-    foreground,
-    mutedForeground,
-  } = useThemeStyles();
 
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
@@ -86,265 +80,175 @@ const ApiKeys = ({ embedded = false }) => {
   };
 
   return (
-    <div
-      className={`${embedded ? "pt-0" : "min-h-screen pt-8"} px-4 transition-colors duration-300`}
-      style={{ backgroundColor: background.color, color: foreground.color }}
-    >
-      <div className="max-w-5xl mx-auto">
-        {/* Header */}
-        {!embedded && <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-          className="mb-8"
-        >
-          <div className="flex items-center gap-3 mb-2">
-            <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center shadow-sm"
-              style={{ backgroundColor: `${primary.color}18`, color: primary.color }}
-            >
-              <KeyRound size={20} />
-            </div>
-            <h1 className="text-3xl font-extrabold tracking-tight" style={{ color: foreground.color }}>
-              API Keys
-            </h1>
-          </div>
-          <p className="text-sm font-medium ml-1" style={{ color: mutedForeground.color }}>
-            Create and manage keys to authenticate against the Resend API.
-          </p>
-        </motion.div>}
+    <div className={embedded ? "w-full" : "min-h-screen bg-background text-foreground"}>
+      {!embedded && (
+        <PageHeader
+          eyebrow="Developer settings"
+          title="API Keys"
+          description="Create and manage secret keys to authenticate against the SMTPLite REST API."
+        />
+      )}
 
+      <div className={embedded ? "space-y-6" : "mx-auto w-full max-w-5xl px-4 sm:px-6 lg:px-8 py-8 space-y-6"}>
         {/* Alerts */}
         <AnimatePresence>
           {error && (
             <motion.div
-              key="error"
-              initial={{ opacity: 0, y: -5, height: 0 }}
-              animate={{ opacity: 1, y: 0, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              className="mb-5 flex items-start gap-3 p-4 rounded-xl overflow-hidden"
-              style={{
-                backgroundColor: "rgba(239,68,68,0.08)",
-                borderLeft: "3px solid #ef4444",
-                color: "#b91c1c",
-              }}
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="p-3.5 rounded-lg border border-destructive/30 bg-destructive/10 text-destructive text-sm flex items-start gap-2.5"
             >
-              <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" />
               <div>
-                <p className="font-bold text-sm">Error</p>
-                <p className="text-sm opacity-80">{error}</p>
+                <p className="font-semibold">Error</p>
+                <p className="text-xs opacity-90">{error}</p>
               </div>
             </motion.div>
           )}
 
           {success && (
             <motion.div
-              key="success"
-              initial={{ opacity: 0, y: -5, height: 0 }}
-              animate={{ opacity: 1, y: 0, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              className="mb-5 flex items-start gap-3 p-4 rounded-xl overflow-hidden"
-              style={{
-                backgroundColor: "rgba(34,197,94,0.08)",
-                borderLeft: "3px solid #16a34a",
-                color: "#166534",
-              }}
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="p-3.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-sm flex items-start gap-2.5"
             >
-              <Check size={18} className="mt-0.5 shrink-0" />
+              <Check size={16} className="mt-0.5 shrink-0" />
               <div>
-                <p className="font-bold text-sm">Success</p>
-                <p className="text-sm opacity-80">{success}</p>
+                <p className="font-semibold">Success</p>
+                <p className="text-xs opacity-90">{success}</p>
               </div>
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* Create New Key Card */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-          className="p-5 rounded-2xl mb-8 shadow-sm"
-          style={{ backgroundColor: card.color, border: `1px solid ${border.color}` }}
-        >
-          <h2 className="text-base font-bold mb-4" style={{ color: foreground.color }}>
-            Create a New Key
-          </h2>
-          <form onSubmit={handleCreate} className="flex flex-col sm:flex-row gap-3">
-            <input
-              type="text"
-              placeholder="e.g. Production Key, Dev Key..."
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="flex-grow px-4 py-3 rounded-xl outline-none transition-all duration-300 text-sm"
-              style={{
-                backgroundColor: background.color,
-                border: `1px solid ${border.color}`,
-                color: foreground.color,
-              }}
-              onFocus={(e) => (e.target.style.borderColor = primary.color)}
-              onBlur={(e) => (e.target.style.borderColor = border.color)}
-            />
-            <button
-              type="submit"
-              disabled={creating}
-              className="flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-bold text-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md active:scale-[0.98] shrink-0"
-              style={{
-                backgroundColor: primary.color,
-                color: primaryForeground.color,
-                opacity: creating ? 0.7 : 1,
-                cursor: creating ? "not-allowed" : "pointer",
-                boxShadow: `0 4px 14px ${primary.color}30`,
-              }}
-            >
-              {creating ? (
-                <Loader2 className="animate-spin" size={18} />
-              ) : (
-                <>
-                  <Plus size={16} />
-                  Generate Key
-                </>
-              )}
-            </button>
-          </form>
-        </motion.div>
+        {/* Create Card */}
+        <Card className="shadow-xs">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base font-semibold">Generate new API key</CardTitle>
+            <CardDescription>
+              Keys carry full sending privileges. Store them securely in environment variables.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleCreate} className="flex flex-col sm:flex-row gap-3">
+              <Input
+                type="text"
+                placeholder="e.g. Production Key, Staging, CLI..."
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="flex-1"
+              />
+              <Button type="submit" disabled={creating} className="shrink-0 gap-2">
+                {creating ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}
+                Generate key
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
 
-        {/* API Keys List */}
-        <div>
-          <h2 className="text-sm font-bold uppercase tracking-widest mb-4 ml-1" style={{ color: mutedForeground.color }}>
-            Your Keys ({loading ? "..." : apiKeys.length})
-          </h2>
+        {/* Keys List */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
+              Active Keys ({loading ? "…" : apiKeys.length})
+            </h2>
+          </div>
 
           {loading ? (
-            <div className="flex items-center justify-center py-16 gap-3" style={{ color: mutedForeground.color }}>
-              <Loader2 size={20} className="animate-spin" />
-              <span className="text-sm font-medium">Loading keys...</span>
+            <div className="flex items-center justify-center py-12 text-sm text-muted-foreground gap-2">
+              <Loader2 size={16} className="animate-spin" /> Loading keys…
             </div>
           ) : apiKeys.length === 0 ? (
-            <div
-              className="flex flex-col items-center justify-center py-16 rounded-2xl border-2 border-dashed gap-3"
-              style={{ borderColor: border.color }}
-            >
-              <KeyRound size={36} style={{ color: mutedForeground.color, opacity: 0.4 }} />
-              <p className="text-sm font-medium" style={{ color: mutedForeground.color }}>
-                No API keys yet. Create your first key above.
+            <Card className="p-8 text-center shadow-xs">
+              <KeyRound size={28} className="mx-auto text-muted-foreground mb-2 opacity-50" />
+              <p className="text-sm font-medium text-foreground">No API keys generated</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Create your first key above to begin authenticating API requests.
               </p>
-            </div>
+            </Card>
           ) : (
-            <motion.div layout className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {apiKeys.map((keyObj, index) => {
-                const isToggling = togglingIds.includes(keyObj._id);
-                const isDeleting = deletingIds.includes(keyObj._id);
+            <div className="space-y-2">
+              {apiKeys.map((k) => {
+                const isToggling = togglingIds.includes(k._id);
+                const isDeleting = deletingIds.includes(k._id);
+                const isCopied = copiedKeyId === k._id;
 
                 return (
-                  <motion.div
-                    key={keyObj._id}
-                    layout
-                    initial={{ opacity: 0, scale: 0.95 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ duration: 0.4, delay: index * 0.06 }}
-                    className="p-5 rounded-2xl transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md group"
-                    style={{
-                      backgroundColor: card.color,
-                      border: `1px solid ${border.color}`,
-                    }}
-                  >
-                    {/* Header Row */}
-                    <div className="flex justify-between items-start mb-3">
-                      <h3 className="font-bold text-base truncate pr-2" style={{ color: foreground.color }}>
-                        {keyObj.name}
-                      </h3>
-                      <span
-                        className="text-[10px] px-2.5 py-1 rounded-full font-bold uppercase tracking-wider shrink-0"
-                        style={{
-                          backgroundColor: keyObj.active
-                            ? "rgba(34,197,94,0.12)"
-                            : "rgba(239,68,68,0.12)",
-                          color: keyObj.active ? "#16a34a" : "#ef4444",
-                        }}
-                      >
-                        {keyObj.active ? "Active" : "Inactive"}
-                      </span>
+                  <Card key={k._id} className="p-4 shadow-xs hover:border-foreground/20 transition-colors">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-sm text-foreground truncate">
+                            {k.name}
+                          </span>
+                          <Badge
+                            variant={k.status === "active" ? "default" : "secondary"}
+                            className="text-[10px] uppercase font-mono px-1.5 py-0"
+                          >
+                            {k.status}
+                          </Badge>
+                        </div>
+                        <div className="flex items-center gap-2 text-xs font-mono text-muted-foreground">
+                          <span className="bg-muted px-2 py-0.5 rounded border border-border truncate max-w-xs sm:max-w-md">
+                            {k.key}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-muted-foreground font-mono">
+                          Created: {new Date(k.createdAt).toLocaleDateString()}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleCopy(k._id, k.key)}
+                          className="h-8 gap-1.5 text-xs font-mono"
+                        >
+                          {isCopied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+                          {isCopied ? "Copied" : "Copy"}
+                        </Button>
+
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={isToggling}
+                          onClick={() => handleToggle(k._id)}
+                          className="h-8 text-xs gap-1.5 text-muted-foreground hover:text-foreground"
+                        >
+                          {isToggling ? (
+                            <Loader2 size={14} className="animate-spin" />
+                          ) : k.status === "active" ? (
+                            <>
+                              <ToggleRight size={16} className="text-emerald-500" />
+                              Deactivate
+                            </>
+                          ) : (
+                            <>
+                              <ToggleLeft size={16} />
+                              Activate
+                            </>
+                          )}
+                        </Button>
+
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          disabled={isDeleting}
+                          onClick={() => handleDelete(k._id)}
+                          className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                          aria-label="Delete key"
+                        >
+                          {isDeleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                        </Button>
+                      </div>
                     </div>
-
-                    {/* Key Preview */}
-                    <div
-                      className="font-mono text-xs p-3 rounded-xl mb-4 break-all leading-relaxed"
-                      style={{
-                        backgroundColor: background.color,
-                        border: `1px solid ${border.color}`,
-                        color: mutedForeground.color,
-                      }}
-                    >
-                      {keyObj.key.length > 24
-                        ? `${keyObj.key.slice(0, 24)}...`
-                        : keyObj.key}
-                    </div>
-
-                    {/* Action Row */}
-                    <div className="flex items-center gap-2">
-                      {/* Toggle */}
-                      <motion.button
-                        onClick={() => handleToggle(keyObj._id)}
-                        disabled={isToggling}
-                        whileTap={{ scale: 0.93 }}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold flex-1 justify-center transition-all duration-300"
-                        style={{
-                          backgroundColor: keyObj.active
-                            ? "rgba(34,197,94,0.12)"
-                            : "rgba(156,163,175,0.15)",
-                          color: keyObj.active ? "#16a34a" : mutedForeground.color,
-                          border: `1px solid ${keyObj.active ? "rgba(34,197,94,0.25)" : border.color}`,
-                        }}
-                      >
-                        {isToggling ? (
-                          <Loader2 className="animate-spin" size={14} />
-                        ) : keyObj.active ? (
-                          <><ToggleRight size={14} /> Deactivate</>
-                        ) : (
-                          <><ToggleLeft size={14} /> Activate</>
-                        )}
-                      </motion.button>
-
-                      {/* Copy */}
-                      <button
-                        onClick={() => handleCopy(keyObj._id, keyObj.key)}
-                        className="w-8 h-8 rounded-lg flex items-center justify-center transition-all duration-300 hover:scale-110"
-                        style={{
-                          backgroundColor: `${primary.color}15`,
-                          color: primary.color,
-                        }}
-                        title="Copy Key"
-                      >
-                        {copiedKeyId === keyObj._id ? (
-                          <Check size={15} className="text-green-500" />
-                        ) : (
-                          <Copy size={15} />
-                        )}
-                      </button>
-
-                      {/* Delete */}
-                      <button
-                        onClick={() => handleDelete(keyObj._id)}
-                        disabled={isDeleting}
-                        className="w-8 h-8 rounded-lg flex items-center justify-center transition-all duration-300 hover:scale-110"
-                        style={{
-                          backgroundColor: "rgba(239,68,68,0.1)",
-                          color: "#ef4444",
-                        }}
-                        title="Delete Key"
-                      >
-                        {isDeleting ? (
-                          <Loader2 className="animate-spin" size={15} />
-                        ) : (
-                          <Trash2 size={15} />
-                        )}
-                      </button>
-                    </div>
-                  </motion.div>
+                  </Card>
                 );
               })}
-            </motion.div>
+            </div>
           )}
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { useThemeStyles } from "../utils/useThemeStyles";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Terminal, X, Play, Loader2, Trash2, Plus, Tag } from "lucide-react";
 import TerminalInput from "./TerminalInput";
@@ -17,7 +18,9 @@ function useDebounce(value, delay) {
   return debouncedValue;
 }
 
-const TerminalEmailTester = ({ onClose, themeColors }) => {
+const TerminalEmailTester = ({ onClose, themeColors: propThemeColors }) => {
+  const hookColors = useThemeStyles();
+  const themeColors = propThemeColors || hookColors;
   const {
     templateInfo,
     templateVarKeys = [],
@@ -282,7 +285,7 @@ const TerminalEmailTester = ({ onClose, themeColors }) => {
             } else {
               addLog(`Status: ${event.status.toUpperCase()}`, "info");
             }
-          } catch {}
+          } catch (_e) { /* ignore malformed chunk */ }
         }
       }
 

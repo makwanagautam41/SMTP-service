@@ -1,3 +1,4 @@
+import { useThemeStyles } from "../utils/useThemeStyles";
 import React from "react";
 
 const TerminalInput = ({
@@ -7,9 +8,11 @@ const TerminalInput = ({
   onSubmit,
   onChange,
   disabled,
-  themeColors,
+  themeColors: propThemeColors,
   id,
 }) => {
+  const hookColors = useThemeStyles();
+  const themeColors = propThemeColors || hookColors;
   return (
     <div
       style={{ marginBottom: "12px", display: "flex", alignItems: "center" }}

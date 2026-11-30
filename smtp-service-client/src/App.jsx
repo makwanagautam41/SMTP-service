@@ -8,10 +8,7 @@ import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import Profile from "./pages/Profile";
 import ProtectedRoute from "./pages/ProtectedRoute";
-import Navbar from "./components/Navbar";
 import ApiKeys from "./pages/ApiKeys";
-import Footer from "./components/Footer";
-import { useThemeStyles } from "./utils/useThemeStyles";
 import AppCredentials from "./pages/AppCredentials";
 import QuickStart from "./pages/QuickStart";
 import EmailTemplateBuilder from "./pages/EmailTemplateBuilder";
@@ -21,18 +18,13 @@ import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
 import { InformationPage, SystemStatus } from "./pages/InformationPage";
 import { Toaster } from "@/components/ui/sonner";
+import SiteHeader from "@/components/site/header";
+import SiteFooter from "@/components/site/footer";
 
 const App = () => {
-  const { background, foreground } = useThemeStyles();
   return (
-    <div
-      className="flex flex-col min-h-screen transition-colors duration-300"
-      style={{
-        backgroundColor: background.color,
-        color: foreground.color,
-      }}
-    >
-      <Navbar />
+    <div className="flex flex-col min-h-screen bg-background text-foreground">
+      <SiteHeader />
       <Toaster position="top-right" richColors />
 
       <main className="flex-grow pt-16">
@@ -62,7 +54,7 @@ const App = () => {
         </Routes>
       </main>
 
-      <Footer />
+      <SiteFooter />
     </div>
   );
 };

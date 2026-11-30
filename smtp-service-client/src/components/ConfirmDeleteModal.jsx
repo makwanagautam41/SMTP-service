@@ -1,111 +1,103 @@
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { AlertTriangle, X } from "lucide-react";
-import { useThemeStyles } from "../utils/useThemeStyles";
+import { AlertTriangle, X, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 const ConfirmDeleteModal = ({
   appName,
   onConfirm,
   onCancel,
+  onClose,
   isOpen,
   deleting,
+  loading,
+  title = "Delete Credentials?",
+  message,
 }) => {
-  const { card, border, foreground, muted, primary, background } =
-    useThemeStyles();
   const [confirmationText, setConfirmationText] = useState("");
+  const isBusy = deleting || loading;
+  const handleDismiss = onCancel || onClose;
 
-  // Required exact confirmation phrase
-  const confirmationPhrase = `yes i want to delete "${appName}" app credentials`;
-
-  const isConfirmed =
-    confirmationText.trim().toLowerCase() === confirmationPhrase.toLowerCase();
+  const requiresTyping = !!appName;
+  const confirmationPhrase = appName ? `yes i want to delete "${appName}" app credentials` : "";
+  const isConfirmed = !requiresTyping || confirmationText.trim().toLowerCase() === confirmationPhrase.toLowerCase();
 
   return (
     <AnimatePresence>
       {isOpen && (
         <motion.div
-          className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/50 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
+          onClick={handleDismiss}
         >
           <motion.div
-            className="w-full max-w-md rounded-2xl shadow-xl p-6 relative"
-            style={{
-              backgroundColor: card.color,
-              border: `1px solid ${border.color}`,
-              color: foreground.color,
-            }}
-            initial={{ scale: 0.9, opacity: 0, y: 40 }}
+            className="w-full max-w-md rounded-lg border border-border bg-card p-6 shadow-2xl relative text-card-foreground"
+            initial={{ scale: 0.95, opacity: 0, y: 20 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
-            exit={{ scale: 0.9, opacity: 0, y: 40 }}
-            transition={{ duration: 0.3, ease: "easeOut" }}
+            exit={{ scale: 0.95, opacity: 0, y: 20 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            onClick={(e) => e.stopPropagation()}
           >
-            <button
-              onClick={onCancel}
-              className="absolute top-3 right-3 p-1 rounded-md hover:bg-neutral-200/20 transition"
-              style={{ color: muted.color }}
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={handleDismiss}
+              className="absolute top-3 right-3 h-8 w-8 text-muted-foreground hover:text-foreground"
             >
-              <X size={20} />
-            </button>
+              <X size={16} />
+            </Button>
 
-            <div className="flex flex-col items-center text-center gap-4">
-              <AlertTriangle size={48} color="#f59e0b" />
-              <h2 className="text-xl font-semibold">Delete App Credentials?</h2>
+            <div className="flex flex-col items-center text-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-amber-500/10 flex items-center justify-center text-amber-500 mb-1">
+                <AlertTriangle size={20} />
+              </div>
+              <h2 className="text-lg font-semibold text-foreground tracking-tight">
+                {title}
+              </h2>
 
-              <p
-                className="text-sm leading-relaxed"
-                style={{ color: foreground.color }}
-              >
-                Please type the following sentence to confirm deletion:
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                {message || "Please type the confirmation phrase below to permanently delete these credentials:"}
               </p>
 
-              <p className="text-sm font-medium px-3 py-2 rounded-md bg-red-500/10 border border-red-500 text-red-500">
-                yes i want to delete{" "}
-                <span className="font-semibold text-red-600">"{appName}"</span>{" "}
-                app credentials
-              </p>
+              {requiresTyping && (
+                <>
+                  <p className="text-xs font-mono font-medium p-2.5 rounded border border-destructive/30 bg-destructive/10 text-destructive break-all select-all">
+                    {confirmationPhrase}
+                  </p>
 
-              <input
-                type="text"
-                placeholder="Type the exact sentence above to confirm"
-                value={confirmationText}
-                onChange={(e) => setConfirmationText(e.target.value)}
-                className="w-full mt-2 px-4 py-2 rounded-lg font-medium text-center focus:outline-none"
-                style={{
-                  border: `1px solid ${border.color}`,
-                  backgroundColor: background.color,
-                  color: foreground.color, 
-                }}
-              />
+                  <Input
+                    type="text"
+                    placeholder="Type the exact sentence above"
+                    value={confirmationText}
+                    onChange={(e) => setConfirmationText(e.target.value)}
+                    className="w-full text-center text-xs font-mono"
+                  />
+                </>
+              )}
 
-              <div className="flex gap-3 mt-4 w-full">
-                <button
-                  onClick={onCancel}
-                  className="flex-1 py-2 rounded-lg font-medium transition"
-                  style={{
-                    backgroundColor: muted.color,
-                    color: foreground.color,
-                    border: `1px solid ${border.color}`,
-                  }}
+              <div className="flex gap-2.5 mt-3 w-full">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleDismiss}
+                  className="flex-1"
                 >
                   Cancel
-                </button>
+                </Button>
 
-                <button
+                <Button
+                  type="button"
+                  variant="destructive"
                   onClick={onConfirm}
-                  disabled={!isConfirmed || deleting}
-                  className="flex-1 py-2 rounded-lg font-medium transition"
-                  style={{
-                    backgroundColor:
-                      isConfirmed && !deleting ? "#ef4444" : "#ef444480",
-                    color: "#fff",
-                    cursor: isConfirmed ? "pointer" : "not-allowed",
-                    opacity: deleting ? 0.7 : 1,
-                  }}
+                  disabled={!isConfirmed || isBusy}
+                  className="flex-1 gap-1.5"
                 >
-                  {deleting ? "Deleting..." : "Confirm Delete"}
-                </button>
+                  {isBusy && <Loader2 size={14} className="animate-spin" />}
+                  {isBusy ? "Deleting…" : "Confirm delete"}
+                </Button>
               </div>
             </div>
           </motion.div>

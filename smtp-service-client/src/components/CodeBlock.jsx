@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Copy, Check, ChevronDown, ChevronUp } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 import gsap from "gsap";
+import { Button } from "@/components/ui/button";
 
 const CodeBlock = ({ code = "", language = "", id }) => {
   const [isExpanded, setIsExpanded] = useState(false);
@@ -22,7 +23,6 @@ const CodeBlock = ({ code = "", language = "", id }) => {
 
   const COLLAPSED_HEIGHT = 200; // Height in pixels when collapsed
 
-  // safe check: treat undefined/null as empty string
   const safeCode = typeof code === "string" ? code : String(code ?? "");
   const shouldShowToggle = safeCode.split("\n").length > 8;
 
@@ -32,26 +32,32 @@ const CodeBlock = ({ code = "", language = "", id }) => {
     const fullHeight = codeRef.current.scrollHeight;
     gsap.to(containerRef.current, {
       height: isExpanded ? fullHeight : Math.min(COLLAPSED_HEIGHT, fullHeight),
-      duration: 0.5,
+      duration: 0.4,
       ease: "power2.inOut",
     });
   }, [isExpanded, safeCode]);
 
   return (
-    <div className="relative">
-      <div className="absolute top-3 right-3 flex gap-2 items-center z-10">
-        <span className="text-xs text-gray-400 uppercase">{language}</span>
-        <button
+    <div className="relative group rounded-lg border border-border bg-muted/60 overflow-hidden my-3">
+      <div className="absolute top-2.5 right-2.5 flex gap-2 items-center z-10">
+        {language && (
+          <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground px-1.5 py-0.5 rounded border border-border/50 bg-background/80">
+            {language}
+          </span>
+        )}
+        <Button
+          variant="outline"
+          size="icon"
           onClick={() => copyToClipboard(safeCode, id)}
-          className="p-2 rounded-md bg-gray-700 hover:bg-gray-600 transition"
+          className="h-7 w-7 rounded bg-background/80 border-border text-muted-foreground hover:text-foreground"
           title="Copy code"
         >
           {copiedCode === id ? (
-            <Check size={16} className="text-green-400" />
+            <Check size={13} className="text-emerald-500" />
           ) : (
-            <Copy size={16} className="text-gray-300" />
+            <Copy size={13} />
           )}
-        </button>
+        </Button>
       </div>
 
       <div
@@ -61,33 +67,35 @@ const CodeBlock = ({ code = "", language = "", id }) => {
       >
         <pre
           ref={codeRef}
-          className="bg-gray-900 text-gray-100 p-4 rounded-lg overflow-x-auto text-sm"
+          className="p-4 overflow-x-auto font-mono text-xs text-foreground leading-relaxed selection:bg-primary selection:text-primary-foreground"
         >
           <code>{safeCode}</code>
         </pre>
 
         {shouldShowToggle && !isExpanded && (
-          <div className="absolute bottom-0 left-0 right-0 h-20 bg-gradient-to-t from-gray-900 to-transparent pointer-events-none" />
+          <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-muted to-transparent pointer-events-none" />
         )}
       </div>
 
       {shouldShowToggle && (
-        <button
-          onClick={() => setIsExpanded(!isExpanded)}
-          className="mt-2 text-sm text-blue-400 hover:text-blue-300 transition flex items-center gap-1"
-        >
-          {isExpanded ? (
-            <>
-              <ChevronUp size={16} />
-              View Less
-            </>
-          ) : (
-            <>
-              <ChevronDown size={16} />
-              View Full
-            </>
-          )}
-        </button>
+        <div className="border-t border-border px-4 py-2 bg-muted/40">
+          <button
+            onClick={() => setIsExpanded(!isExpanded)}
+            className="text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1 font-mono cursor-pointer"
+          >
+            {isExpanded ? (
+              <>
+                <ChevronUp size={14} />
+                Collapse code
+              </>
+            ) : (
+              <>
+                <ChevronDown size={14} />
+                Expand code
+              </>
+            )}
+          </button>
+        </div>
       )}
     </div>
   );

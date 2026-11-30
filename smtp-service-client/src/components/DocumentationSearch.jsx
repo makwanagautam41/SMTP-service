@@ -1,25 +1,11 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { Search, X, FileText, Hash } from "lucide-react";
-import { useThemeStyles } from "../utils/useThemeStyles";
 
 const DocumentationSearch = ({ isOpen, onClose, sections }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  const {
-    background,
-    foreground,
-    primary,
-    primaryForeground,
-    card,
-    border,
-    muted,
-    mutedForeground,
-    hover,
-  } = useThemeStyles();
-
-  // helper for preview trimming
   const getSearchPreview = (text, query) => {
     const index = text.toLowerCase().indexOf(query.toLowerCase());
     if (index === -1) return text.substring(0, 100);
@@ -34,7 +20,6 @@ const DocumentationSearch = ({ isOpen, onClose, sections }) => {
     return preview;
   };
 
-  // scoring
   const calculateRelevance = (titleMatch, descMatch, contentCount) => {
     let score = 0;
     if (titleMatch) score += 10;
@@ -43,7 +28,6 @@ const DocumentationSearch = ({ isOpen, onClose, sections }) => {
     return score;
   };
 
-  // search logic
   const searchResults = useMemo(() => {
     if (!searchQuery.trim()) {
       return sections.map((section) => ({
@@ -110,7 +94,6 @@ const DocumentationSearch = ({ isOpen, onClose, sections }) => {
     return results.sort((a, b) => b.relevance - a.relevance);
   }, [searchQuery, sections]);
 
-  // keyboard navigation
   useEffect(() => {
     if (!isOpen) return;
 
@@ -156,12 +139,7 @@ const DocumentationSearch = ({ isOpen, onClose, sections }) => {
       part.toLowerCase() === query.toLowerCase() ? (
         <mark
           key={i}
-          style={{
-            backgroundColor: primary.color,
-            color: primaryForeground.color,
-            padding: "0 2px",
-            borderRadius: "2px",
-          }}
+          className="bg-primary text-primary-foreground px-1 rounded font-medium"
         >
           {part}
         </mark>
@@ -175,55 +153,37 @@ const DocumentationSearch = ({ isOpen, onClose, sections }) => {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-start justify-center md:pt-[10vh] pt-0 h-full"
-      style={{ backgroundColor: "rgba(0,0,0,0.5)" }}
+      className="fixed inset-0 z-[100] flex items-start justify-center md:pt-[10vh] pt-0 h-full bg-black/60 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
-        className="
-          w-full max-w-2xl rounded-lg shadow-2xl overflow-hidden
-          md:h-auto h-full md:rounded-lg rounded-none
-          md:my-0 my-0
-        "
-        style={{
-          backgroundColor: card.color,
-          border: `1px solid ${border.color}`,
-        }}
+        className="w-full max-w-2xl bg-card border border-border shadow-2xl overflow-hidden md:h-auto h-full md:rounded-lg rounded-none md:my-0 my-0 flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Search Input */}
-        <div
-          className="flex items-center gap-3 p-4 border-b"
-          style={{ borderColor: border.color }}
-        >
-          <Search size={20} style={{ color: mutedForeground.color }} />
+        <div className="flex items-center gap-3 p-4 border-b border-border">
+          <Search size={18} className="text-muted-foreground" />
           <input
             type="text"
             placeholder="Search documentation..."
             autoFocus
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="flex-1 outline-none text-base"
-            style={{
-              backgroundColor: "transparent",
-              color: foreground.color,
-            }}
+            className="flex-1 outline-none text-sm bg-transparent text-foreground placeholder:text-muted-foreground"
           />
           {searchQuery ? (
             <button
               onClick={() => setSearchQuery("")}
-              className="p-1 rounded hover:opacity-70 transition-opacity"
-              style={{ color: mutedForeground.color }}
+              className="p-1 rounded text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
             >
-              <X size={18} />
+              <X size={16} />
             </button>
           ) : (
             <button
               onClick={onClose}
-              className="p-1 rounded hover:opacity-70 transition-opacity"
-              style={{ color: mutedForeground.color }}
+              className="p-1 rounded text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
             >
-              <X size={18} />
+              <X size={16} />
             </button>
           )}
         </div>
@@ -231,20 +191,14 @@ const DocumentationSearch = ({ isOpen, onClose, sections }) => {
         {/* Results */}
         <div className="lg:max-h-[60vh] md:max-h-[70vh] h-full overflow-y-auto flex-1">
           {searchResults.length === 0 ? (
-            <div
-              className="p-8 text-center flex flex-col items-center justify-center h-full"
-              style={{ color: mutedForeground.color }}
-            >
-              <Search size={48} className="mb-3 opacity-30" />
-              <p>No results found for "{searchQuery}"</p>
+            <div className="p-12 text-center flex flex-col items-center justify-center h-full text-muted-foreground">
+              <Search size={36} className="mb-3 opacity-30" />
+              <p className="text-sm">No results found for "{searchQuery}"</p>
             </div>
           ) : (
             <div className="p-2 lg:mb-0 mb-10">
               {!searchQuery.trim() && (
-                <div
-                  className="px-3 py-2 text-xs font-semibold uppercase tracking-wide"
-                  style={{ color: mutedForeground.color }}
-                >
+                <div className="px-3 py-2 font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
                   All Sections
                 </div>
               )}
@@ -253,37 +207,25 @@ const DocumentationSearch = ({ isOpen, onClose, sections }) => {
                 <button
                   key={result.id}
                   onClick={() => handleResultClick(result)}
-                  className="w-full text-left p-3 rounded-lg mb-1 transition-all duration-150"
-                  style={{
-                    backgroundColor:
-                      selectedIndex === index
-                        ? hover.background
-                        : "transparent",
-                    color: foreground.color,
-                  }}
+                  className={`w-full text-left p-3 rounded-lg mb-1 transition-colors cursor-pointer ${
+                    selectedIndex === index
+                      ? "bg-muted text-foreground"
+                      : "hover:bg-muted/50 text-foreground"
+                  }`}
                   onMouseEnter={() => setSelectedIndex(index)}
                 >
                   <div className="flex items-start gap-3">
-                    <div
-                      className="mt-1 p-1.5 rounded"
-                      style={{
-                        backgroundColor: muted.color,
-                        color: primary.color,
-                      }}
-                    >
-                      {<result.icon /> || <FileText size={16} />}
+                    <div className="mt-1 p-1.5 rounded bg-muted border border-border text-foreground">
+                      {result.icon ? <result.icon /> : <FileText size={15} />}
                     </div>
 
                     <div className="flex-1 min-w-0">
-                      <div className="font-semibold mb-1">
+                      <div className="font-semibold text-sm mb-1 text-foreground">
                         {highlightText(result.title, searchQuery)}
                       </div>
 
                       {result.description && (
-                        <div
-                          className="text-sm mb-2"
-                          style={{ color: mutedForeground.color }}
-                        >
+                        <div className="text-xs text-muted-foreground mb-2">
                           {highlightText(
                             result.description.substring(0, 100),
                             searchQuery
@@ -300,11 +242,7 @@ const DocumentationSearch = ({ isOpen, onClose, sections }) => {
                               .map((match, i) => (
                                 <div
                                   key={i}
-                                  className="text-xs flex items-start gap-2 p-2 rounded"
-                                  style={{
-                                    backgroundColor: muted.color,
-                                    color: mutedForeground.color,
-                                  }}
+                                  className="text-xs flex items-start gap-2 p-2 rounded bg-muted/60 text-muted-foreground border border-border/50"
                                 >
                                   <Hash
                                     size={12}
@@ -316,10 +254,7 @@ const DocumentationSearch = ({ isOpen, onClose, sections }) => {
                                 </div>
                               ))}
                             {result.contentMatches.length > 2 && (
-                              <div
-                                className="text-xs px-2"
-                                style={{ color: primary.color }}
-                              >
+                              <div className="text-[11px] font-mono text-link px-2">
                                 +{result.contentMatches.length - 2} more matches
                               </div>
                             )}
@@ -334,48 +269,23 @@ const DocumentationSearch = ({ isOpen, onClose, sections }) => {
         </div>
 
         {/* Footer */}
-        <div
-          className="flex items-center justify-between px-4 py-3 text-xs border-t"
-          style={{
-            backgroundColor: muted.color,
-            color: mutedForeground.color,
-            borderColor: border.color,
-          }}
-        >
+        <div className="flex items-center justify-between px-4 py-2.5 text-xs border-t border-border bg-muted/40 text-muted-foreground">
           <div className="hidden md:flex items-center gap-4">
-            <span className="flex items-center gap-1">
-              <kbd
-                className="px-2 py-1 rounded"
-                style={{
-                  backgroundColor: background.color,
-                  border: `1px solid ${border.color}`,
-                }}
-              >
+            <span className="flex items-center gap-1 font-mono">
+              <kbd className="px-1.5 py-0.5 rounded border border-border bg-background">
                 ↑↓
               </kbd>
               Navigate
             </span>
-            <span className="flex items-center gap-1">
-              <kbd
-                className="px-2 py-1 rounded"
-                style={{
-                  backgroundColor: background.color,
-                  border: `1px solid ${border.color}`,
-                }}
-              >
+            <span className="flex items-center gap-1 font-mono">
+              <kbd className="px-1.5 py-0.5 rounded border border-border bg-background">
                 ↵
               </kbd>
               Select
             </span>
           </div>
-          <span className="flex items-center gap-1">
-            <kbd
-              className="px-2 py-1 rounded"
-              style={{
-                backgroundColor: background.color,
-                border: `1px solid ${border.color}`,
-              }}
-            >
+          <span className="flex items-center gap-1 font-mono">
+            <kbd className="px-1.5 py-0.5 rounded border border-border bg-background">
               ESC
             </kbd>
             Close

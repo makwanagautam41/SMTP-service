@@ -1,255 +1,123 @@
 import React, { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate, Link } from "react-router-dom";
-import { useThemeStyles } from "../utils/useThemeStyles.js";
 import { motion } from "motion/react";
-import { Rocket, AlertCircle, ArrowRight, CheckCircle2 } from "lucide-react";
+import { Rocket, AlertCircle, ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 const Register = () => {
   const { handleRegister } = useAuth();
   const navigate = useNavigate();
 
-  const {
-    background,
-    foreground,
-    primary,
-    primaryForeground,
-    card,
-    border,
-    input,
-    mutedForeground,
-  } = useThemeStyles();
-
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [name, setName]       = useState("");
+  const [email, setEmail]     = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const [success, setSuccess] = useState(false);
 
   const validatePassword = (pwd) => {
-    if (pwd.length < 8) return "Password must be at least 8 characters";
-    if (!/[A-Z]/.test(pwd)) return "Password must contain at least one uppercase letter";
-    if (!/[a-z]/.test(pwd)) return "Password must contain at least one lowercase letter";
-    if (!/[0-9]/.test(pwd)) return "Password must contain at least one number";
-    if (!/[^A-Za-z0-9]/.test(pwd)) return "Password must contain at least one special character";
+    if (pwd.length < 8)             return "Password must be at least 8 characters";
+    if (!/[A-Z]/.test(pwd))         return "Password must contain at least one uppercase letter";
+    if (!/[a-z]/.test(pwd))         return "Password must contain at least one lowercase letter";
+    if (!/[0-9]/.test(pwd))         return "Password must contain at least one number";
+    if (!/[^A-Za-z0-9]/.test(pwd))  return "Password must contain at least one special character";
     return null;
   };
 
-  const validateEmail = (email) => {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) return "Please enter a valid email address";
+  const validateEmail = (em) => {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return "Please enter a valid email address";
     return null;
   };
 
   const onSubmit = async (e) => {
     e.preventDefault();
-    setMessage("");
-
-    if (!name.trim()) {
-      setMessage("Full name is required");
-      return;
-    }
-
-    const emailError = validateEmail(email);
-    if (emailError) {
-      setMessage(emailError);
-      return;
-    }
-
-    const pwdError = validatePassword(password);
-    if (pwdError) {
-      setMessage(pwdError);
-      return;
-    }
-
+    setMessage(""); setSuccess(false);
+    if (!name.trim()) { setMessage("Full name is required"); return; }
+    const emailErr = validateEmail(email);
+    if (emailErr) { setMessage(emailErr); return; }
+    const pwdErr = validatePassword(password);
+    if (pwdErr) { setMessage(pwdErr); return; }
     setLoading(true);
-
     const result = await handleRegister(name, email, password);
-
     if (result.success) {
-      setMessage(
-        "✅ Registration successful! Please check your email to verify your account (check inbox or spam).",
-      );
+      setSuccess(true);
+      setMessage("Registration successful! Please check your email to verify your account (check inbox or spam).");
       setTimeout(() => navigate("/login"), 3000);
     } else {
       setMessage(result.message);
     }
-
     setLoading(false);
   };
 
   return (
-    <div
-      className="min-h-screen w-full flex transition-colors duration-500"
-      style={{ backgroundColor: background.color, color: foreground.color }}
-    >
-      {/* Left Pane - Form */}
-      <div className="flex-1 flex flex-col justify-center items-center px-6 py-8 lg:px-8 relative z-10 w-full pt-8 lg:pt-0">
+    <div className="min-h-[calc(100vh-4rem)] flex">
+      {/* Form pane */}
+      <div className="flex-1 flex items-center justify-center px-4 sm:px-8 py-16">
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-          className="w-full max-w-sm sm:max-w-md"
+          transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+          className="w-full max-w-sm"
         >
-          <div className="mb-10 text-center sm:text-left">
-            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight mb-3">
+          <div className="mb-8">
+            <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-3">
+              Account
+            </p>
+            <h1 className="text-4xl font-semibold tracking-tight text-foreground mb-2">
               Create an account
             </h1>
-            <p
-              className="text-base font-medium"
-              style={{ color: mutedForeground.color }}
-            >
-              Get started with Resend. No credit card required.
+            <p className="text-muted-foreground text-sm">
+              Get started with SMTPLite. No credit card required.
             </p>
           </div>
 
-          <form onSubmit={onSubmit} className="flex flex-col gap-5">
+          <form onSubmit={onSubmit} className="flex flex-col gap-4">
             {message && (
               <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
+                initial={{ opacity: 0, scale: 0.97 }}
                 animate={{ opacity: 1, scale: 1 }}
-                className="flex items-start gap-3 p-4 rounded-xl text-sm font-medium leading-relaxed"
-                style={{
-                  backgroundColor: message.startsWith("✅")
-                    ? "rgba(34,197,94,0.1)"
-                    : "rgba(239,68,68,0.1)",
-                  color: message.startsWith("✅") ? "#22c55e" : "#ef4444",
-                  border: message.startsWith("✅")
-                    ? "1px solid rgba(34,197,94,0.2)"
-                    : "1px solid rgba(239,68,68,0.2)",
-                }}
+                className={[
+                  "flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm",
+                  success
+                    ? "border-green-500/30 bg-green-500/10 text-green-600 dark:text-green-400"
+                    : "border-destructive/30 bg-destructive/10 text-destructive",
+                ].join(" ")}
               >
-                {message.startsWith("✅") ? (
-                  <CheckCircle2 size={18} className="shrink-0 mt-0.5" />
-                ) : (
-                  <AlertCircle size={18} className="shrink-0 mt-0.5" />
-                )}
-                <span>{message.replace("✅ ", "")}</span>
+                {success
+                  ? <CheckCircle2 size={15} className="flex-shrink-0 mt-0.5" />
+                  : <AlertCircle  size={15} className="flex-shrink-0 mt-0.5" />}
+                <span>{message}</span>
               </motion.div>
             )}
 
-            <div className="flex flex-col gap-2">
-              <label
-                className="text-sm font-bold ml-1"
-                style={{ color: foreground.color }}
-              >
-                Full Name
-              </label>
-              <input
-                type="text"
-                placeholder="Ada Lovelace"
-                required
-                className="w-full p-3.5 rounded-xl outline-none transition-all duration-300 shadow-sm focus:ring-2"
-                style={{
-                  backgroundColor: card.color,
-                  color: foreground.color,
-                  border: `1px solid ${border.color}`,
-                }}
-                onFocus={(e) => (e.target.style.borderColor = primary.color)}
-                onBlur={(e) => (e.target.style.borderColor = border.color)}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="name">Full name</Label>
+              <Input id="name" type="text" placeholder="Ada Lovelace" required value={name} onChange={(e) => setName(e.target.value)} />
             </div>
 
-            <div className="flex flex-col gap-2">
-              <label
-                className="text-sm font-bold ml-1"
-                style={{ color: foreground.color }}
-              >
-                Email Address
-              </label>
-              <input
-                type="email"
-                placeholder="ada@example.com"
-                required
-                className="w-full p-3.5 rounded-xl outline-none transition-all duration-300 shadow-sm focus:ring-2"
-                style={{
-                  backgroundColor: card.color,
-                  color: foreground.color,
-                  border: `1px solid ${border.color}`,
-                }}
-                onFocus={(e) => (e.target.style.borderColor = primary.color)}
-                onBlur={(e) => (e.target.style.borderColor = border.color)}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="email">Email address</Label>
+              <Input id="email" type="email" placeholder="ada@example.com" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
 
-            <div className="flex flex-col gap-2">
-              <label
-                className="text-sm font-bold ml-1"
-                style={{ color: foreground.color }}
-              >
-                Password
-              </label>
-              <input
-                type="password"
-                placeholder="••••••••"
-                required
-                className="w-full p-3.5 rounded-xl outline-none transition-all duration-300 shadow-sm focus:ring-2"
-                style={{
-                  backgroundColor: card.color,
-                  color: foreground.color,
-                  border: `1px solid ${border.color}`,
-                }}
-                onFocus={(e) => (e.target.style.borderColor = primary.color)}
-                onBlur={(e) => (e.target.style.borderColor = border.color)}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="password">Password</Label>
+              <Input id="password" type="password" placeholder="••••••••" required autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <p className="text-[11px] text-muted-foreground">Min 8 chars, upper, lower, number & special character.</p>
             </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full flex justify-center items-center gap-2 font-bold rounded-xl py-4 mt-2 transition-all duration-300 active:scale-[0.98] shadow-lg hover:shadow-xl hover:-translate-y-0.5"
-              style={{
-                backgroundColor: primary.color,
-                color: primaryForeground.color,
-                opacity: loading ? 0.7 : 1,
-                cursor: loading ? "not-allowed" : "pointer",
-                boxShadow: `0 8px 25px ${primary.color}40`,
-              }}
-            >
-              {loading ? (
-                <>
-                  <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
-                    <circle
-                      className="opacity-25"
-                      cx="12"
-                      cy="12"
-                      r="10"
-                      stroke="currentColor"
-                      strokeWidth="4"
-                      fill="none"
-                    />
-                    <path
-                      className="opacity-75"
-                      fill="currentColor"
-                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                    />
-                  </svg>
-                  Creating Account...
-                </>
-              ) : (
-                <>
-                  Create Account
-                  <ArrowRight size={18} />
-                </>
-              )}
-            </button>
+            <Button type="submit" disabled={loading} className="w-full mt-2">
+              {loading
+                ? <><Loader2 size={16} className="animate-spin" /> Creating account…</>
+                : <>Create account <ArrowRight size={15} /></>}
+            </Button>
 
-            <p
-              className="text-center text-sm mt-6 font-medium"
-              style={{ color: mutedForeground.color }}
-            >
+            <p className="text-center text-sm text-muted-foreground mt-2">
               Already have an account?{" "}
-              <Link
-                to="/login"
-                className="font-bold hover:underline transition-all duration-300"
-                style={{ color: primary.color }}
-              >
+              <Link to="/login" className="text-foreground font-medium hover:underline">
                 Sign in instead
               </Link>
             </p>
@@ -257,68 +125,27 @@ const Register = () => {
         </motion.div>
       </div>
 
-      {/* Right Pane - Ambient Graphics (Hidden on Mobile) */}
-      <div
-        className="hidden lg:flex flex-1 flex-col justify-center items-center relative overflow-hidden bg-black/5"
-        style={{
-          borderLeft: `1px solid ${border.color}`,
-        }}
-      >
-        <div
-          className="absolute inset-0 opacity-10 pointer-events-none mix-blend-screen"
-          style={{
-            background: `radial-gradient(circle at top right, ${primary.color} 0%, transparent 60%)`,
-          }}
-        />
-
-        <div
-          className="absolute bottom-[-10%] left-[-10%] w-[500px] h-[500px] rounded-full mix-blend-screen blur-[120px]"
-          style={{ backgroundColor: primary.color, opacity: 0.15 }}
-        />
-
+      {/* Right decorative pane — desktop only */}
+      <div className="hidden lg:flex flex-1 items-center justify-center bg-muted border-l border-border px-12 py-16">
         <motion.div
           initial={{ opacity: 0, x: 20 }}
           animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 1, delay: 0.2, ease: "easeOut" }}
-          className="relative z-10 px-12 text-left max-w-lg"
+          transition={{ duration: 0.7, delay: 0.15, ease: "easeOut" }}
+          className="max-w-sm"
         >
-          <div
-            className="w-16 h-16 rounded-2xl flex items-center justify-center mb-8 shadow-xl backdrop-blur-md border border-white/10"
-            style={{
-              backgroundColor: primary.color,
-              color: primaryForeground.color,
-            }}
-          >
-            <Rocket size={32} />
+          <div className="w-16 h-16 rounded-xl bg-foreground text-background flex items-center justify-center mb-6">
+            <Rocket size={28} />
           </div>
-          <h2
-            className="text-4xl font-extrabold mb-6 tracking-tight leading-tight"
-            style={{ color: foreground.color }}
-          >
-            "Since integrating Resend, our deliverability rates have
-            skyrocketed."
-          </h2>
-          <div className="flex items-center gap-4 mt-8">
-            <div className="w-12 h-12 rounded-full bg-black/20 overflow-hidden border">
-              <img
-                src="https://api.dicebear.com/7.x/avataaars/svg?seed=Felix"
-                alt="Avatar"
-                className="w-full h-full object-cover opacity-80"
-              />
+          <blockquote className="text-2xl font-semibold tracking-tight text-foreground leading-snug mb-6">
+            "Since integrating SMTPLite, our deliverability rates have skyrocketed."
+          </blockquote>
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-border overflow-hidden">
+              <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Felix" alt="" className="w-full h-full object-cover" />
             </div>
             <div>
-              <p
-                className="font-bold text-base"
-                style={{ color: foreground.color }}
-              >
-                Jane Doe
-              </p>
-              <p
-                className="text-sm font-medium"
-                style={{ color: mutedForeground.color }}
-              >
-                Lead Engineer, TechStartup
-              </p>
+              <p className="text-sm font-semibold text-foreground">Jane Doe</p>
+              <p className="text-xs text-muted-foreground">Lead Engineer, TechStartup</p>
             </div>
           </div>
         </motion.div>
