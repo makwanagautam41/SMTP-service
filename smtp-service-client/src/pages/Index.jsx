@@ -103,10 +103,11 @@ export default function Index() {
               Email delivery,{" "}
               <span className="text-muted-foreground">
                 <TextType
-                  strings={["simplified.", "reliable.", "instant.", "for devs."]}
-                  typeSpeed={60}
-                  backSpeed={40}
+                  text={["simplified.", "reliable.", "instant.", "for devs."]}
+                  typingSpeed={60}
+                  deletingSpeed={40}
                   loop
+                  as="span"
                 />
               </span>
             </motion.h1>

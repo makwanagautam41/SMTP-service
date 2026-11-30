@@ -22,6 +22,8 @@ const ApiKeys = ({ embedded = false }) => {
   const { apiKeys, loading, createApiKey, deleteApiKey, toggleApiKey } =
     useApiKeys();
 
+  const keysList = Array.isArray(apiKeys) ? apiKeys : [];
+
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
   const [copiedKeyId, setCopiedKeyId] = useState(null);
@@ -152,7 +154,7 @@ const ApiKeys = ({ embedded = false }) => {
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
-              Active Keys ({loading ? "…" : apiKeys.length})
+              Active Keys ({loading ? "…" : keysList.length})
             </h2>
           </div>
 
@@ -160,7 +162,7 @@ const ApiKeys = ({ embedded = false }) => {
             <div className="flex items-center justify-center py-12 text-sm text-muted-foreground gap-2">
               <Loader2 size={16} className="animate-spin" /> Loading keys…
             </div>
-          ) : apiKeys.length === 0 ? (
+          ) : keysList.length === 0 ? (
             <Card className="p-8 text-center shadow-xs">
               <KeyRound size={28} className="mx-auto text-muted-foreground mb-2 opacity-50" />
               <p className="text-sm font-medium text-foreground">No API keys generated</p>
@@ -170,7 +172,7 @@ const ApiKeys = ({ embedded = false }) => {
             </Card>
           ) : (
             <div className="space-y-2">
-              {apiKeys.map((k) => {
+              {keysList.map((k) => {
                 const isToggling = togglingIds.includes(k._id);
                 const isDeleting = deletingIds.includes(k._id);
                 const isCopied = copiedKeyId === k._id;

@@ -13,11 +13,14 @@ import "./TextType.css";
 
 const TextType = ({
   text,
-  as: Component = "div",
-  typingSpeed = 50,
+  strings,
+  as: Component = "span",
+  typingSpeed,
+  typeSpeed,
+  deletingSpeed,
+  backSpeed,
   initialDelay = 0,
   pauseDuration = 2000,
-  deletingSpeed = 30,
   loop = true,
   className = "",
   showCursor = false,
@@ -32,6 +35,16 @@ const TextType = ({
   reverseMode = false,
   ...props
 }) => {
+  const actualTypingSpeed = typingSpeed ?? typeSpeed ?? 50;
+  const actualDeletingSpeed = deletingSpeed ?? backSpeed ?? 30;
+
+  const inputSource = text ?? strings ?? "";
+  const textArray = useMemo(() => {
+    const list = Array.isArray(inputSource) ? inputSource : [inputSource];
+    const filtered = list.filter((s) => s != null && typeof s === "string");
+    return filtered.length > 0 ? filtered : [""];
+  }, [inputSource]);
+
   const [displayedText, setDisplayedText] = useState("");
   const [currentCharIndex, setCurrentCharIndex] = useState(0);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -40,16 +53,11 @@ const TextType = ({
   const cursorRef = useRef(null);
   const containerRef = useRef(null);
 
-  const textArray = useMemo(
-    () => (Array.isArray(text) ? text : [text]),
-    [text]
-  );
-
   const getRandomSpeed = useCallback(() => {
-    if (!variableSpeed) return typingSpeed;
+    if (!variableSpeed) return actualTypingSpeed;
     const { min, max } = variableSpeed;
     return Math.random() * (max - min) + min;
-  }, [variableSpeed, typingSpeed]);
+  }, [variableSpeed, actualTypingSpeed]);
 
   const getCurrentTextColor = () => {
     if (textColors.length === 0) return;
@@ -91,7 +99,7 @@ const TextType = ({
     if (!isVisible) return;
 
     let timeout;
-    const currentText = textArray[currentTextIndex];
+    const currentText = textArray[currentTextIndex] || "";
     const processedText = reverseMode
       ? currentText.split("").reverse().join("")
       : currentText;
@@ -114,7 +122,7 @@ const TextType = ({
         } else {
           timeout = setTimeout(() => {
             setDisplayedText((prev) => prev.slice(0, -1));
-          }, deletingSpeed);
+          }, actualDeletingSpeed);
         }
       } else {
         if (currentCharIndex < processedText.length) {
@@ -125,7 +133,7 @@ const TextType = ({
               );
               setCurrentCharIndex((prev) => prev + 1);
             },
-            variableSpeed ? getRandomSpeed() : typingSpeed
+            variableSpeed ? getRandomSpeed() : actualTypingSpeed
           );
         } else if (textArray.length > 1) {
           timeout = setTimeout(() => {
@@ -142,13 +150,12 @@ const TextType = ({
     }
 
     return () => clearTimeout(timeout);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     currentCharIndex,
     displayedText,
     isDeleting,
-    typingSpeed,
-    deletingSpeed,
+    actualTypingSpeed,
+    actualDeletingSpeed,
     pauseDuration,
     textArray,
     currentTextIndex,
@@ -158,11 +165,13 @@ const TextType = ({
     reverseMode,
     variableSpeed,
     onSentenceComplete,
+    getRandomSpeed,
   ]);
 
+  const currentLength = (textArray[currentTextIndex] || "").length;
   const shouldHideCursor =
     hideCursorWhileTyping &&
-    (currentCharIndex < textArray[currentTextIndex].length || isDeleting);
+    (currentCharIndex < currentLength || isDeleting);
 
   return createElement(
     Component,

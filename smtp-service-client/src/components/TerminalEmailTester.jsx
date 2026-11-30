@@ -285,7 +285,7 @@ const TerminalEmailTester = ({ onClose, themeColors: propThemeColors }) => {
             } else {
               addLog(`Status: ${event.status.toUpperCase()}`, "info");
             }
-          } catch (_e) { /* ignore malformed chunk */ }
+          } catch { /* ignore malformed chunk */ }
         }
       }
 

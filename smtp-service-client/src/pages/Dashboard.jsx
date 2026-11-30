@@ -194,14 +194,14 @@ const Dashboard = () => {
 
         {/* Charts Grid */}
         <div className="grid lg:grid-cols-5 gap-6">
-          <Card className="lg:col-span-3 shadow-xs">
+          <Card className="lg:col-span-3 min-w-0 shadow-xs">
             <CardHeader>
               <CardTitle className="text-base font-semibold">Delivery Volume</CardTitle>
               <CardDescription>Breakdown by delivery status</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="h-60 w-full">
-                <ResponsiveContainer width="100%" height="100%">
+              <div className="h-60 w-full min-w-0">
+                <ResponsiveContainer width="100%" height={240} minWidth={0}>
                   <BarChart data={chartData}>
                     <XAxis
                       dataKey="name"
@@ -231,14 +231,14 @@ const Dashboard = () => {
             </CardContent>
           </Card>
 
-          <Card className="lg:col-span-2 shadow-xs">
+          <Card className="lg:col-span-2 min-w-0 shadow-xs">
             <CardHeader>
               <CardTitle className="text-base font-semibold">Status Ratio</CardTitle>
               <CardDescription>Proportion of delivered vs pending vs failed</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="h-60 w-full flex items-center justify-center">
-                <ResponsiveContainer width="100%" height="100%">
+              <div className="h-60 w-full min-w-0 flex items-center justify-center">
+                <ResponsiveContainer width="100%" height={240} minWidth={0}>
                   <PieChart>
                     <Pie
                       data={pieData}

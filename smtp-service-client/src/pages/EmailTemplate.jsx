@@ -43,7 +43,8 @@ const EmailTemplate = () => {
     else fetchMyData();
   }, [activeTab, fetchPublicData, fetchMyData]);
 
-  const displayedTemplates = activeTab === "public" ? publicTemplates : myTemplates;
+  const rawTemplates = activeTab === "public" ? publicTemplates : myTemplates;
+  const displayedTemplates = Array.isArray(rawTemplates) ? rawTemplates : [];
   const totalClientPages   = Math.ceil(displayedTemplates.length / ITEMS_PER_PAGE);
   const paginatedTemplates = displayedTemplates.slice((clientPage - 1) * ITEMS_PER_PAGE, clientPage * ITEMS_PER_PAGE);
 

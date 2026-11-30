@@ -1,3 +1,4 @@
+import * as React from "react"
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 import { cn } from "cn"
 
@@ -21,9 +22,15 @@ function Tooltip({
 }
 
 function TooltipTrigger({
+  asChild = false,
+  children,
+  render,
   ...props
 }) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
+  if (asChild && React.isValidElement(children)) {
+    return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" render={children} {...props} />
+  }
+  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" render={render} {...props}>{children}</TooltipPrimitive.Trigger>
 }
 
 function TooltipContent({

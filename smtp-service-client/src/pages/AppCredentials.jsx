@@ -1,6 +1,5 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { useAppCredentials } from "../context/AppCredentialsContext";
-import { motion, AnimatePresence } from "framer-motion";
 import {
   Eye,
   EyeOff,
@@ -9,9 +8,6 @@ import {
   Shield,
   AlertCircle,
   Plus,
-  Mail,
-  AppWindow,
-  Lock,
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -42,6 +38,16 @@ const AppCredentials = ({ embedded = false }) => {
   const [errorMessage, setErrorMessage] = useState("");
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [targetIdToDelete, setTargetIdToDelete] = useState(null);
+
+  // Normalize appCredentials whether null, a single object, nested, or an array
+  const credentialsList = useMemo(() => {
+    if (!appCredentials) return [];
+    if (Array.isArray(appCredentials)) return appCredentials;
+    if (Array.isArray(appCredentials.data)) return appCredentials.data;
+    if (Array.isArray(appCredentials.credentials)) return appCredentials.credentials;
+    if (typeof appCredentials === "object" && (appCredentials.appName || appCredentials._id)) return [appCredentials];
+    return [];
+  }, [appCredentials]);
 
   const handleChange = (e) => {
     setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -74,13 +80,14 @@ const AppCredentials = ({ embedded = false }) => {
       return;
     }
     setRevealing(true);
-    const res = await viewDecryptedPassword(id);
+    const decrypted = await viewDecryptedPassword(id);
     setRevealing(false);
 
-    if (res.success) {
-      setRevealedPassword({ id, password: res.data.password });
+    if (decrypted) {
+      const plainPassword = typeof decrypted === "string" ? decrypted : (decrypted.password || decrypted.decryptedAppPassword || String(decrypted));
+      setRevealedPassword({ id, password: plainPassword });
     } else {
-      setErrorMessage(res.message);
+      setErrorMessage("Could not retrieve decrypted password.");
     }
   };
 
@@ -182,14 +189,14 @@ const AppCredentials = ({ embedded = false }) => {
         {/* Existing Credentials List */}
         <div className="space-y-3">
           <h2 className="font-mono text-xs uppercase tracking-wider text-muted-foreground">
-            Configured Credentials ({loading ? "…" : appCredentials.length})
+            Configured Credentials ({loading ? "…" : credentialsList.length})
           </h2>
 
           {loading ? (
             <div className="flex items-center justify-center py-12 text-sm text-muted-foreground gap-2">
               <Loader2 size={16} className="animate-spin" /> Loading credentials…
             </div>
-          ) : appCredentials.length === 0 ? (
+          ) : credentialsList.length === 0 ? (
             <Card className="p-8 text-center shadow-xs">
               <Shield size={28} className="mx-auto text-muted-foreground mb-2 opacity-50" />
               <p className="text-sm font-medium text-foreground">No credentials configured</p>
@@ -199,10 +206,10 @@ const AppCredentials = ({ embedded = false }) => {
             </Card>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {appCredentials.map((cred) => {
+              {credentialsList.map((cred) => {
                 const isRevealed = revealedPassword && revealedPassword.id === cred._id;
                 return (
-                  <Card key={cred._id} className="p-5 shadow-xs hover:border-foreground/20 transition-colors flex flex-col justify-between gap-4">
+                  <Card key={cred._id || cred.appName} className="p-5 shadow-xs hover:border-foreground/20 transition-colors flex flex-col justify-between gap-4">
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <div>
@@ -247,7 +254,7 @@ const AppCredentials = ({ embedded = false }) => {
                     </div>
 
                     <p className="text-[10px] text-muted-foreground font-mono">
-                      Added on {new Date(cred.createdAt).toLocaleDateString()}
+                      Added on {cred.createdAt ? new Date(cred.createdAt).toLocaleDateString() : "Active"}
                     </p>
                   </Card>
                 );

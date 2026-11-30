@@ -18,9 +18,15 @@ function DropdownMenuPortal({
 }
 
 function DropdownMenuTrigger({
+  asChild = false,
+  children,
+  render,
   ...props
 }) {
-  return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />
+  if (asChild && React.isValidElement(children)) {
+    return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" render={children} {...props} />
+  }
+  return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" render={render} {...props}>{children}</MenuPrimitive.Trigger>
 }
 
 function DropdownMenuContent({

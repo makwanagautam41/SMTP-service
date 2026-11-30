@@ -110,7 +110,7 @@ const EmailTemplateBuilder = () => {
         setSaveError(result?.message || "Failed to save template");
         setTimeout(() => setSaveError(""), 3000);
       }
-    } catch (_error) {
+    } catch {
       setSaveError("An error occurred while saving");
       setTimeout(() => setSaveError(""), 3000);
     } finally {
