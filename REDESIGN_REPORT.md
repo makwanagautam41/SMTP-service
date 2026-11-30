@@ -54,7 +54,7 @@ The entire SMTPLite client web application has been completely redesigned follow
 | **Dashboard** (`/dashboard`) | `pages/Dashboard.jsx` | Command center header, 4 summary metric cards, Recharts delivery volume bar chart, status ratio pie chart, filterable message log table, and delivery trail modal. |
 | **API Keys** (`/apikeys`) | `pages/ApiKeys.jsx` | Generate new API key form, active key table, instant clipboard copy, activate/deactivate toggle, and deletion support. |
 | **App Credentials** (`/app-credentials`) | `pages/AppCredentials.jsx` | SMTP credentials card grid, AES-256 decryption reveal toggle, and phrase-confirmed deletion modal. |
-| **Profile & Settings** (`/profile`) | `pages/Profile.jsx` | Workspace settings dashboard with side navigation between Account details, embedded API keys, and SMTP credentials. |
+| **Profile & Settings** (`/profile`) | `pages/Profile.jsx` | Dual-mode responsive layout: desktop keeps 2-column sidebar navigation; mobile features directly visible user & account details (no redundant profile button) with smooth spring-animated bottom sheet drawers for API keys and SMTP credentials. |
 | **Template Builder** (`/create-template`) | `pages/EmailTemplateBuilder.jsx` | Split-view editor: metadata configuration, dynamic variables guide with one-click insertion, monospace HTML editor, and live HTML preview with save status. |
 | **404 Not Found** (`*`) | `pages/NotFound.jsx` | Minimalist glitch 404 display with GSAP float animation, back button, and home link. |
 
