@@ -1,17 +1,17 @@
 {
   "name": "SMTPLite",
   "short_name": "SMTPLite",
-  "description": "Reliable email delivery tools for developers.",
+  "description": "Transactional email API with encrypted SMTP credentials and real-time SSE tracking.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f6f8fb",
-  "theme_color": "#3156d3",
+  "background_color": "#ffffff",
+  "theme_color": "#0a0a0a",
   "icons": [
     {
-      "src": "/logo.png",
-      "sizes": "500x500",
-      "type": "image/png",
-      "purpose": "any maskable"
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
     }
   ]
 }

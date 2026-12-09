@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import {
   IconTerminal2,
   IconPlayerPlay,
@@ -53,9 +53,11 @@ const TerminalEmailTester = ({ open = true, onClose }) => {
   } = useTemplateVariablesQuery(isValidTplUuid ? debouncedTemplateId : "");
 
   const templateInfo = isValidTplUuid ? templateData?.template || null : null;
-  const templateVarKeys = isValidTplUuid && Array.isArray(templateData?.variables)
-    ? templateData.variables
-    : [];
+  const templateVarKeys = useMemo(() => {
+    return isValidTplUuid && Array.isArray(templateData?.variables)
+      ? templateData.variables
+      : [];
+  }, [isValidTplUuid, templateData?.variables]);
 
   useEffect(() => {
     if (!templateVarKeys.length) {

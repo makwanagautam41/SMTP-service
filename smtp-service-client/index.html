@@ -2,23 +2,23 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/logo.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.json" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <title>SMTPLite</title>
+    <title>SMTPLite — Transactional Email API</title>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
   <script>
-    const theme = localStorage.getItem("themeMode");
-    const systemDark = window.matchMedia(
-      "(prefers-color-scheme: dark)",
-    ).matches;
-    const applied =
-      theme === "dark" || (theme === "system" && systemDark) ? "dark" : "light";
-    document.documentElement.classList.add(applied);
+    try {
+      const persisted = JSON.parse(localStorage.getItem("smtplite-ui-storage") || "{}");
+      const mode = persisted?.state?.themeMode || localStorage.getItem("themeMode") || "system";
+      const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      const applied = mode === "dark" || (mode === "system" && systemDark) ? "dark" : "light";
+      document.documentElement.classList.add(applied);
+    } catch {}
   </script>
 </html>
