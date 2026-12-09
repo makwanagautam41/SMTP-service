@@ -12,28 +12,25 @@
 - Implemented `smtp-user-server` multi-credential CRUD (`GET`/`POST`/`PATCH`/`DELETE`), credential-bound API keys (`create`/`update`/`list`), server-paginated My Templates + Save to My Templates copy (`POST /api/users/email-templates/:id/save`), profile updates + email change OTP (`request-otp`/`verify-otp`), rich dashboard `$facet` aggregations + persisted widget preferences, and server cache + ETags.
 - Updated `smtp-service-server` (`apiKeyAuth`, `emailRoutes`, `worker.js`, `server.js`) to authenticate and dispatch emails through each API key's bound `AppCredential` and log credential/template analytics metadata.
 - Migrated all shadcn/ui primitives and shared components (`CodeBlock`, `DocumentationSearch`, `ScrollSearchOverlay`, `TemplatePreviewModal`, `TerminalEmailTester`) to `@tabler/icons-react`, added `ConfirmAlertDialog`, `EmptyState`, `ErrorState`, `ListSkeleton`, and removed `TerminalInput.jsx` and `useThemeStyles.js`.
+- Rebuilt global layout and navigation (`SiteHeader`, `SiteFooter`, `PageHeader`, `Section`, `CTABanner`), removed top navbar gap and heavy vertical padding, added top-level `API Keys`, `App Credentials`, `SMTPLite`, removed desktop Sign Out and mobile navbar theme toggle, made mobile `Sheet` full-width with auto-close, wired `QueryClientProvider` + central `401` handler in `main.jsx`/`App.jsx`, deleted `QuickStart` & `InformationPage` (`/quick-start`, `/privacy`, `/terms`, `/status`), and added the long-form `/smtplite` page.
 
 ## Remaining
 
 ### Foundations & Tooling
-- [ ] Replace `lucide-react` and `react-icons` with `@tabler/icons-react` across remaining pages and site shell (and remove old icon packages)
-- [ ] Remove all emojis, colored icons, and brand/WhatsApp-style graphics across the website
-- [ ] Wire `QueryClientProvider` + 401 redirect handler in `main.jsx` and `App.jsx` and remove legacy React Contexts
+- [ ] Replace `lucide-react` and `react-icons` with `@tabler/icons-react` across remaining pages (and remove old icon packages)
+- [ ] Remove all emojis, colored icons, and brand/WhatsApp-style graphics across remaining pages
+- [ ] Remove legacy React Contexts (`src/context/`) once remaining pages migrate to TanStack Query hooks
 
-### Frontend Pages & Shared Shell
-- [ ] Global layout & navigation: remove extra navbar gap, normalize spacing scale, desktop navbar (add API Keys & App Credentials & SMTPLite, remove Sign Out, keep theme toggle), mobile navbar (remove theme toggle), full-width mobile Sheet auto-closing on tap
-- [ ] Delete Quick Start (`/quick-start`) and Privacy/Terms/System Status (`/privacy`, `/terms`, `/status`) pages and all links/references
-- [ ] Shared components: `ConfirmAlertDialog`, `EmptyState`, `ErrorState`, unified `DropdownMenu`, `useScrollSpy`
+### Frontend Pages
 - [ ] Home page redesign: hero + real multi-language snippet + step-by-step flow + alternating feature rows with visuals + closing CTA (production copy)
 - [ ] Docs page: full-width layout, smooth accurate `useScrollSpy` with sticky navbar offset, clean production copy (`SMTPLite`, zero emojis)
-- [ ] SMTPLite page (`/smtplite`): long-form editorial page with headings & paragraphs + portfolio link (`https://gautammakwana.vercel.app`)
 - [ ] Profile page (`/profile`): remove API Keys & App Credentials, editable profile details, `InputOTP` dialog for email verification, Sign Out action
 - [ ] App Credentials page (`/app-credentials`): multi-credential list with shared `DropdownMenu`, create/edit `Dialog`, `AlertDialog` delete confirmation
 - [ ] API Keys page (`/apikeys`): select App Credential on create/edit, show bound credential/email on every key, fix `active` badge, shared `DropdownMenu` + `AlertDialog`
 - [ ] Templates page (`/email-template`): server-side `Pagination`, ownership-aware `DropdownMenu` (`Delete` for owner with confirmation, `Save to My Templates` for others with duplicate prevention & toast), prefetching
 - [ ] Template Builder (`/create-template`): clean production UI, TanStack Query integration, Tabler icons, `Progress` / toast states
 - [ ] Dashboard (`/dashboard`): responsive desktop & mobile layouts, comprehensive analytics widgets, delivery log `Dialog`, user-customizable widget visibility/order/layout persisted to backend
-- [ ] Auth pages (`Login`, `Register`, `ForgotPassword`, `ResetPassword`, `VerifyAccount`) & `TerminalEmailTester`: Tabler icons, production copy, loading/error/progress states
+- [ ] Auth pages (`Login`, `Register`, `ForgotPassword`, `ResetPassword`, `VerifyAccount`, `NotFound`): Tabler icons, production copy, loading/error/progress states
 
 ### Verification
 - [ ] Backend syntax, lint/check, and API + worker E2E verification

@@ -1,16 +1,27 @@
 import React from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
-  ArrowUpRight,
-  Command,
-  LogOut,
-  Menu,
-  Moon,
-  Search,
-  Sun,
-} from "lucide-react";
-import { useAuth } from "@/context/AuthContext";
-import { useTheme } from "@/context/ThemeContext";
+  IconArrowUpRight,
+  IconCommand,
+  IconKey,
+  IconLock,
+  IconLogout,
+  IconMail,
+  IconMenu2,
+  IconMoon,
+  IconSearch,
+  IconSun,
+  IconUser,
+} from "@tabler/icons-react";
+import { useAuthStore, selectUser } from "@/stores/useAuthStore";
+import {
+  useUIStore,
+  selectTheme,
+  selectMobileMenuOpen,
+} from "@/stores/useUIStore";
+import { useLogoutMutation } from "@/hooks/useAuthQueries";
+import { usePrefetchDashboard } from "@/hooks/useDashboardQueries";
+import { usePrefetchTemplates } from "@/hooks/useTemplateQueries";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -21,115 +32,138 @@ import {
 } from "@/components/ui/sheet";
 import { Separator } from "@/components/ui/separator";
 
-const NAV_LINKS = [
+const PUBLIC_NAV_LINKS = [
   { name: "Docs", href: "/docs" },
-  { name: "Templates", href: "/email-template" },
-  { name: "Quick start", href: "/quick-start" },
+  { name: "Templates", href: "/email-template", prefetch: "templates" },
+  { name: "SMTPLite", href: "/smtplite" },
+];
+
+const AUTH_NAV_LINKS = [
+  { name: "Dashboard", href: "/dashboard", prefetch: "dashboard" },
+  { name: "API Keys", href: "/apikeys" },
+  { name: "App Credentials", href: "/app-credentials" },
 ];
 
 export default function SiteHeader() {
-  const { user, handleLogout } = useAuth();
-  const { theme, toggleTheme, setIsSearchOpen } = useTheme();
+  const user = useAuthStore(selectUser);
+  const theme = useUIStore(selectTheme);
+  const toggleTheme = useUIStore((s) => s.toggleTheme);
+  const mobileMenuOpen = useUIStore(selectMobileMenuOpen);
+  const setMobileMenuOpen = useUIStore((s) => s.setMobileMenuOpen);
+  const closeMobileMenu = useUIStore((s) => s.closeMobileMenu);
+  const setDocsSearchOpen = useUIStore((s) => s.setDocsSearchOpen);
+
+  const logoutMutation = useLogoutMutation();
+  const prefetchDashboard = usePrefetchDashboard();
+  const prefetchTemplates = usePrefetchTemplates();
+
   const location = useLocation();
+  const navigate = useNavigate();
   const showSearch = location.pathname === "/docs";
 
   const isActive = (href) => location.pathname === href;
 
+  const handlePrefetch = (prefetchType) => {
+    if (prefetchType === "dashboard") prefetchDashboard();
+    if (prefetchType === "templates") prefetchTemplates();
+  };
+
+  const handleMobileLogout = async () => {
+    closeMobileMenu();
+    await logoutMutation.mutateAsync();
+    navigate("/");
+  };
+
+  const navItems = user
+    ? [...PUBLIC_NAV_LINKS, ...AUTH_NAV_LINKS]
+    : PUBLIC_NAV_LINKS;
+
   return (
-    <header className="fixed inset-x-0 top-0 z-50 bg-background/95 border-b border-border backdrop-blur-xl">
-      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
-        <div className="flex h-16 items-center justify-between gap-6">
+    <header className="sticky top-0 z-50 bg-background/95 border-b border-border backdrop-blur-xl">
+      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="flex h-14 items-center justify-between gap-4">
           {/* Brand */}
           <Link
             to="/"
             aria-label="SMTPLite home"
-            className="inline-flex items-center gap-2.5 flex-shrink-0 no-underline group"
+            className="inline-flex items-center gap-2.5 shrink-0 no-underline group"
           >
-            <span className="grid place-items-center w-8 h-8 rounded-[9px_9px_9px_3px] bg-foreground text-background text-[15px] font-black tracking-tighter select-none">
-              S<span className="font-light">.</span>
+            <span className="grid place-items-center size-7 rounded-md bg-foreground text-background select-none">
+              <IconMail className="size-4" />
             </span>
-            <span className="text-[17px] font-bold tracking-tight text-foreground">
-              smtp<span className="text-muted-foreground font-normal">lite</span>
+            <span className="text-base font-semibold tracking-tight text-foreground">
+              smtplite
             </span>
           </Link>
 
           {/* Desktop nav */}
-          <nav className="hidden md:flex items-center gap-1 flex-1 justify-center">
-            {NAV_LINKS.map((link) => (
+          <nav
+            aria-label="Primary navigation"
+            className="hidden md:flex items-center gap-1 flex-1 justify-center min-w-0"
+          >
+            {navItems.map((link) => (
               <Link
                 key={link.href}
                 to={link.href}
+                onMouseEnter={() => handlePrefetch(link.prefetch)}
+                onFocus={() => handlePrefetch(link.prefetch)}
                 className={[
-                  "px-3 py-1.5 rounded-full text-[13px] font-medium border transition-colors duration-150 no-underline",
+                  "px-3 py-1.5 rounded-md text-[13px] font-medium whitespace-nowrap transition-colors duration-150 no-underline",
                   isActive(link.href)
-                    ? "text-foreground bg-muted border-border"
-                    : "text-muted-foreground border-transparent hover:text-foreground hover:bg-muted hover:border-border",
+                    ? "text-foreground bg-muted"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted/60",
                 ].join(" ")}
               >
                 {link.name}
               </Link>
             ))}
-            {user && (
-              <Link
-                to="/dashboard"
-                className={[
-                  "px-3 py-1.5 rounded-full text-[13px] font-medium border transition-colors duration-150 no-underline",
-                  isActive("/dashboard")
-                    ? "text-foreground bg-muted border-border"
-                    : "text-muted-foreground border-transparent hover:text-foreground hover:bg-muted hover:border-border",
-                ].join(" ")}
-              >
-                Dashboard
-              </Link>
-            )}
           </nav>
 
           {/* Actions */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {showSearch && (
               <Button
                 variant="outline"
                 size="sm"
                 className="hidden sm:inline-flex gap-2 text-muted-foreground"
-                onClick={() => setIsSearchOpen(true)}
+                onClick={() => setDocsSearchOpen(true)}
               >
-                <Search size={14} />
+                <IconSearch className="size-3.5" />
                 <span>Search docs</span>
                 <kbd className="inline-flex items-center gap-0.5 px-1.5 py-0.5 border border-border rounded text-[10px] font-mono">
-                  <Command size={10} />K
+                  <IconCommand className="size-2.5" />K
                 </kbd>
               </Button>
             )}
 
+            {/* Theme toggle: desktop navbar only */}
             <Button
               variant="ghost"
               size="icon"
-              className="rounded-full"
+              className="hidden md:inline-flex rounded-md"
               aria-label={`Switch theme, currently ${theme}`}
               onClick={toggleTheme}
             >
-              {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+              {theme === "dark" ? (
+                <IconSun className="size-4" />
+              ) : (
+                <IconMoon className="size-4" />
+              )}
             </Button>
 
             {user ? (
-              <>
-                <Link
-                  to="/profile"
-                  className="hidden md:inline-flex items-center gap-1 text-[13px] font-medium text-foreground no-underline hover:text-muted-foreground transition-colors"
-                >
-                  {user.name || "Account"}
-                  <ArrowUpRight size={12} />
-                </Link>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="hidden md:inline-flex"
-                  onClick={handleLogout}
-                >
-                  <LogOut size={14} />
-                  Sign out
-                </Button>
-              </>
+              <Link
+                to="/profile"
+                className={[
+                  "hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[13px] font-medium no-underline transition-colors",
+                  isActive("/profile")
+                    ? "bg-muted text-foreground"
+                    : "text-foreground hover:bg-muted/60",
+                ].join(" ")}
+              >
+                <IconUser className="size-3.5 text-muted-foreground" />
+                <span className="max-w-[120px] truncate">{user.name || "Profile"}</span>
+              </Link>
             ) : (
               <>
                 <Link
@@ -140,14 +174,14 @@ export default function SiteHeader() {
                 </Link>
                 <Button asChild size="sm" className="hidden md:inline-flex">
                   <Link to="/register">
-                    Start for free <ArrowUpRight size={14} />
+                    Start for free <IconArrowUpRight className="size-3.5" />
                   </Link>
                 </Button>
               </>
             )}
 
-            {/* Mobile menu */}
-            <Sheet>
+            {/* Mobile menu (full-width Sheet, auto-closes on any tap) */}
+            <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
               <SheetTrigger asChild>
                 <Button
                   variant="outline"
@@ -155,59 +189,96 @@ export default function SiteHeader() {
                   className="md:hidden"
                   aria-label="Open navigation menu"
                 >
-                  <Menu size={16} />
+                  <IconMenu2 className="size-4" />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="right" className="w-72 p-6">
-                <SheetHeader className="pb-6">
+              <SheetContent
+                side="right"
+                className="w-full max-w-none sm:max-w-full p-6 flex flex-col"
+              >
+                <SheetHeader className="pb-4 px-0">
                   <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
-                    SMTP / LITE
+                    Navigation
                   </span>
-                  <SheetTitle className="text-2xl tracking-tight">Navigate</SheetTitle>
+                  <SheetTitle className="text-xl tracking-tight">SMTPLite</SheetTitle>
                 </SheetHeader>
-                <nav className="flex flex-col">
+
+                <nav className="flex flex-col flex-1 overflow-y-auto">
                   {[
-                    ...NAV_LINKS,
+                    ...PUBLIC_NAV_LINKS,
                     ...(user
                       ? [
-                          { name: "Dashboard", href: "/dashboard" },
-                          { name: "API keys", href: "/apikeys" },
-                          { name: "App credentials", href: "/app-credentials" },
-                          { name: "Profile", href: "/profile" },
+                          { name: "Dashboard", href: "/dashboard", prefetch: "dashboard" },
+                          { name: "API Keys", href: "/apikeys", icon: IconKey },
+                          { name: "App Credentials", href: "/app-credentials", icon: IconLock },
+                          { name: "Profile", href: "/profile", icon: IconUser },
                         ]
-                      : []),
+                      : [
+                          { name: "API Keys", href: "/apikeys", icon: IconKey },
+                          { name: "App Credentials", href: "/app-credentials", icon: IconLock },
+                        ]),
                   ].map((link) => (
                     <Link
                       key={link.href}
                       to={link.href}
-                      className="flex justify-between items-center py-4 text-base text-foreground no-underline border-b border-border last:border-0 hover:text-muted-foreground transition-colors"
+                      onClick={() => {
+                        handlePrefetch(link.prefetch);
+                        closeMobileMenu();
+                      }}
+                      className={[
+                        "flex justify-between items-center py-3.5 text-base no-underline border-b border-border last:border-0 transition-colors",
+                        isActive(link.href)
+                          ? "text-foreground font-semibold"
+                          : "text-muted-foreground hover:text-foreground",
+                      ].join(" ")}
                     >
-                      {link.name}
-                      <ArrowUpRight size={14} className="text-muted-foreground" />
+                      <span>{link.name}</span>
+                      <IconArrowUpRight className="size-4 text-muted-foreground" />
                     </Link>
                   ))}
                 </nav>
-                <div className="mt-auto pt-6 flex flex-col gap-2.5">
-                  <Separator className="mb-2" />
-                  <Button variant="outline" onClick={toggleTheme} className="w-full justify-start gap-2">
-                    {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+
+                <div className="pt-4 flex flex-col gap-2.5">
+                  <Separator className="mb-1" />
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      toggleTheme();
+                      closeMobileMenu();
+                    }}
+                    className="w-full justify-start gap-2"
+                  >
+                    {theme === "dark" ? (
+                      <IconSun className="size-4" />
+                    ) : (
+                      <IconMoon className="size-4" />
+                    )}
                     Switch to {theme === "dark" ? "light" : "dark"} mode
                   </Button>
+
                   {user ? (
                     <Button
                       variant="secondary"
-                      className="w-full justify-start gap-2"
-                      onClick={handleLogout}
+                      className="w-full justify-start gap-2 text-destructive"
+                      onClick={handleMobileLogout}
+                      disabled={logoutMutation.isPending}
                     >
-                      <LogOut size={15} />
+                      <IconLogout className="size-4" />
                       Sign out
                     </Button>
                   ) : (
-                    <Button asChild className="w-full">
-                      <Link to="/register">
-                        Create account <ArrowUpRight size={14} />
-                      </Link>
-                    </Button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button asChild variant="outline" className="w-full">
+                        <Link to="/login" onClick={closeMobileMenu}>
+                          Sign in
+                        </Link>
+                      </Button>
+                      <Button asChild className="w-full">
+                        <Link to="/register" onClick={closeMobileMenu}>
+                          Create account
+                        </Link>
+                      </Button>
+                    </div>
                   )}
                 </div>
               </SheetContent>

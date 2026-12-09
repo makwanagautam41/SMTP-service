@@ -1,51 +1,40 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight } from "lucide-react";
+import { IconArrowUpRight } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-/**
- * CTABanner — closing call-to-action strip reused across pages.
- *
- * Props:
- *   eyebrow   — small mono label (default "GET STARTED")
- *   title     — headline
- *   body      — body text
- *   primary   — { label, href } for the primary button
- *   secondary — optional { label, href } for the outline button
- *   className — extra wrapper classes
- */
 export default function CTABanner({
   eyebrow = "GET STARTED",
-  title = "Start sending emails today.",
-  body = "Integrate in minutes. No credit card required.",
+  title = "Start sending transactional emails.",
+  body = "Configure your SMTP credentials, generate a scoped API key, and stream delivery events in real time.",
   primary = { label: "Create free account", href: "/register" },
   secondary,
   className,
 }) {
   return (
-    <section className={cn("py-16 md:py-24", className)}>
-      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
-        <div className="rounded-lg border border-border bg-muted px-8 py-12 md:px-16 md:py-16 flex flex-col md:flex-row md:items-center md:justify-between gap-8">
+    <section className={cn("py-10 md:py-14", className)}>
+      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="rounded-lg border border-border bg-muted/60 px-6 py-8 md:px-12 md:py-12 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
           <div className="max-w-xl">
             {eyebrow && (
-              <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-3">
+              <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-2">
                 {eyebrow}
               </p>
             )}
-            <h2 className="text-3xl md:text-4xl font-semibold tracking-tight text-foreground">
+            <h2 className="text-2xl md:text-3xl font-semibold tracking-tight text-foreground">
               {title}
             </h2>
             {body && (
-              <p className="mt-3 text-base text-muted-foreground leading-relaxed">
+              <p className="mt-2.5 text-sm md:text-base text-muted-foreground leading-relaxed">
                 {body}
               </p>
             )}
           </div>
-          <div className="flex flex-wrap gap-3 flex-shrink-0">
+          <div className="flex flex-wrap gap-3 shrink-0">
             <Button asChild>
               <Link to={primary.href}>
-                {primary.label} <ArrowUpRight size={15} />
+                {primary.label} <IconArrowUpRight className="size-4" />
               </Link>
             </Button>
             {secondary && (

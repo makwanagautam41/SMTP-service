@@ -1,5 +1,7 @@
-import React from "react";
-import { Routes, Route } from "react-router-dom";
+import React, { useEffect } from "react";
+import { Routes, Route, useLocation, useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import VerifyAccount from "./pages/VerifyAccount";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
@@ -10,24 +12,64 @@ import Profile from "./pages/Profile";
 import ProtectedRoute from "./pages/ProtectedRoute";
 import ApiKeys from "./pages/ApiKeys";
 import AppCredentials from "./pages/AppCredentials";
-import QuickStart from "./pages/QuickStart";
 import EmailTemplateBuilder from "./pages/EmailTemplateBuilder";
 import EmailTemplate from "./pages/EmailTemplate";
 import Documentations from "./pages/Documentations";
+import Smtplite from "./pages/Smtplite";
 import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
-import { InformationPage, SystemStatus } from "./pages/InformationPage";
 import { Toaster } from "@/components/ui/sonner";
 import SiteHeader from "@/components/site/header";
 import SiteFooter from "@/components/site/footer";
+import { registerUnauthorizedHandler } from "@/lib/api-client";
+import { useSessionQuery } from "@/hooks/useAuthQueries";
+import { useAuthStore } from "@/stores/useAuthStore";
+import { useUIStore, applyThemeToDom } from "@/stores/useUIStore";
 
 const App = () => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const qc = useQueryClient();
+  const clearUser = useAuthStore((s) => s.clearUser);
+  const themeMode = useUIStore((s) => s.themeMode);
+  const syncSystemTheme = useUIStore((s) => s.syncSystemTheme);
+
+  // Hydrate auth session once globally via TanStack Query
+  useSessionQuery();
+
+  // Apply and listen for system theme changes
+  useEffect(() => {
+    applyThemeToDom(themeMode);
+    if (themeMode !== "system") return;
+    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => syncSystemTheme();
+    mediaQuery.addEventListener("change", onChange);
+    return () => mediaQuery.removeEventListener("change", onChange);
+  }, [themeMode, syncSystemTheme]);
+
+  // Central 401 session-expiry handler
+  useEffect(() => {
+    registerUnauthorizedHandler(() => {
+      clearUser();
+      qc.clear();
+      const isAuthRoute =
+        location.pathname.startsWith("/login") ||
+        location.pathname.startsWith("/register");
+      if (!isAuthRoute) {
+        toast.error("Your session expired. Please sign in again.");
+        navigate(`/login?redirect=${encodeURIComponent(location.pathname)}`, {
+          replace: true,
+        });
+      }
+    });
+  }, [clearUser, qc, navigate, location.pathname]);
+
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">
       <SiteHeader />
-      <Toaster position="top-right" richColors />
+      <Toaster position="top-right" />
 
-      <main className="flex-grow pt-16">
+      <main className="flex-1">
         <Routes>
           <Route path="/" element={<Index />} />
           <Route path="/login" element={<Login />} />
@@ -35,12 +77,9 @@ const App = () => {
           <Route path="/verify/:token" element={<VerifyAccount />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password/:token" element={<ResetPassword />} />
-          <Route path="/quick-start" element={<QuickStart />} />
           <Route path="/email-template" element={<EmailTemplate />} />
           <Route path="/docs" element={<Documentations />} />
-          <Route path="/privacy" element={<InformationPage type="/privacy" />} />
-          <Route path="/terms" element={<InformationPage type="/terms" />} />
-          <Route path="/status" element={<SystemStatus />} />
+          <Route path="/smtplite" element={<Smtplite />} />
 
           <Route element={<ProtectedRoute />}>
             <Route path="/dashboard" element={<Dashboard />} />

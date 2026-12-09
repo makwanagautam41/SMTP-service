@@ -1,49 +1,47 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight } from "lucide-react";
+import { IconArrowUpRight, IconMail } from "@tabler/icons-react";
 import { Separator } from "@/components/ui/separator";
 
 const FOOTER_LINKS = {
-  Explore: [
+  Platform: [
     { name: "Documentation", href: "/docs" },
-    { name: "Quick start", href: "/quick-start" },
     { name: "Templates", href: "/email-template" },
+    { name: "SMTPLite", href: "/smtplite" },
   ],
-  Company: [
-    { name: "Privacy", href: "/privacy" },
-    { name: "Terms", href: "/terms" },
-    { name: "System status", href: "/status" },
+  Workspace: [
+    { name: "Dashboard", href: "/dashboard" },
+    { name: "API Keys", href: "/apikeys" },
+    { name: "App Credentials", href: "/app-credentials" },
   ],
-  "Say hello": [
+  Contact: [
     { name: "smtplitee@gmail.com", href: "mailto:smtplitee@gmail.com", external: true },
+    { name: "Developer Portfolio", href: "https://gautammakwana.vercel.app", external: true },
   ],
 };
 
 export default function SiteFooter() {
   return (
     <footer className="bg-background border-t border-border mt-auto">
-      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8">
-        {/* Top */}
-        <div className="flex flex-col sm:flex-row justify-between gap-10 py-14">
-          {/* Brand blurb */}
-          <div className="flex-shrink-0">
-            <Link to="/" className="inline-flex items-center gap-2.5 no-underline group">
-              <span className="grid place-items-center w-8 h-8 rounded-[9px_9px_9px_3px] bg-foreground text-background text-[15px] font-black tracking-tighter select-none">
-                S<span className="font-light">.</span>
+      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col sm:flex-row justify-between gap-10 py-10 md:py-12">
+          <div className="shrink-0">
+            <Link to="/" className="inline-flex items-center gap-2.5 no-underline">
+              <span className="grid place-items-center size-7 rounded-md bg-foreground text-background">
+                <IconMail className="size-4" />
               </span>
-              <span className="text-[17px] font-bold tracking-tight text-foreground">
-                smtp<span className="text-muted-foreground font-normal">lite</span>
+              <span className="text-base font-semibold tracking-tight text-foreground">
+                smtplite
               </span>
             </Link>
-            <p className="mt-4 text-sm text-muted-foreground leading-relaxed max-w-[200px]">
-              Send what matters.<br />We'll handle the rest.
+            <p className="mt-3 text-sm text-muted-foreground leading-relaxed max-w-[240px]">
+              Transactional email API backed by encrypted SMTP relays and real-time delivery tracking.
             </p>
           </div>
 
-          {/* Link columns */}
-          <div className="flex flex-wrap gap-x-16 gap-y-8">
+          <div className="flex flex-wrap gap-x-14 gap-y-8">
             {Object.entries(FOOTER_LINKS).map(([heading, links]) => (
-              <div key={heading} className="flex flex-col gap-3">
+              <div key={heading} className="flex flex-col gap-2.5">
                 <span className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground mb-1">
                   {heading}
                 </span>
@@ -52,13 +50,12 @@ export default function SiteFooter() {
                     <a
                       key={link.name}
                       href={link.href}
+                      target={link.href.startsWith("http") ? "_blank" : undefined}
+                      rel={link.href.startsWith("http") ? "noopener noreferrer" : undefined}
                       className="inline-flex items-center gap-1 text-[13px] text-muted-foreground no-underline hover:text-foreground transition-colors group"
                     >
                       {link.name}
-                      <ArrowUpRight
-                        size={12}
-                        className="opacity-0 group-hover:opacity-100 transition-opacity"
-                      />
+                      <IconArrowUpRight className="size-3 opacity-0 group-hover:opacity-100 transition-opacity" />
                     </a>
                   ) : (
                     <Link
@@ -67,10 +64,7 @@ export default function SiteFooter() {
                       className="inline-flex items-center gap-1 text-[13px] text-muted-foreground no-underline hover:text-foreground transition-colors group"
                     >
                       {link.name}
-                      <ArrowUpRight
-                        size={12}
-                        className="opacity-0 group-hover:opacity-100 transition-opacity"
-                      />
+                      <IconArrowUpRight className="size-3 opacity-0 group-hover:opacity-100 transition-opacity" />
                     </Link>
                   )
                 )}
@@ -81,16 +75,19 @@ export default function SiteFooter() {
 
         <Separator />
 
-        {/* Bottom bar */}
-        <div className="flex flex-wrap items-center gap-4 py-4 text-[11px] text-muted-foreground">
-          <span>© {new Date().getFullYear()} SMTPLite</span>
-          <span className="sm:mx-auto">
-            Built for the messages that move things forward{" "}
-            <span className="text-foreground">✳</span>
+        <div className="flex flex-wrap items-center justify-between gap-4 py-4 text-xs text-muted-foreground">
+          <span>&copy; {new Date().getFullYear()} SMTPLite</span>
+          <span>
+            Engineered by{" "}
+            <a
+              href="https://gautammakwana.vercel.app"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-foreground hover:underline"
+            >
+              Gautam Makwana
+            </a>
           </span>
-          <Link to="/status" className="text-muted-foreground no-underline hover:text-foreground transition-colors">
-            All systems operational
-          </Link>
         </div>
       </div>
     </footer>

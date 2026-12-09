@@ -1,16 +1,18 @@
 import React from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { useAuthStore, selectAuthInitialized, selectUser } from "@/stores/useAuthStore";
+import { PageLoadingSkeleton } from "@/components/shared/StateViews";
 
 const ProtectedRoute = () => {
-  const { user, loading } = useAuth();
+  const user = useAuthStore(selectUser);
+  const initialized = useAuthStore(selectAuthInitialized);
   const location = useLocation();
 
-  if (loading)
-    return <div className="text-center mt-10">Checking session...</div>;
+  if (!initialized) {
+    return <PageLoadingSkeleton />;
+  }
 
   if (!user) {
-    // Redirect to login with ?redirect=/currentpath
     return (
       <Navigate
         to={`/login?redirect=${encodeURIComponent(location.pathname)}`}
