@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { IconSearch } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
-import { useUIStore } from "@/stores/useUIStore";
+import { useRouteQuery } from "@/hooks/useRouteQueryParam";
 
 const ScrollSearchOverlay = () => {
-  const setDocsSearchOpen = useUIStore((s) => s.setDocsSearchOpen);
+  const { setParams } = useRouteQuery();
   const [showBar, setShowBar] = useState(false);
 
   useEffect(() => {
@@ -22,7 +22,7 @@ const ScrollSearchOverlay = () => {
       <Button
         variant="default"
         size="sm"
-        onClick={() => setDocsSearchOpen(true)}
+        onClick={() => setParams({ search: "open" })}
         className="rounded-full shadow-md gap-2"
       >
         <IconSearch className="size-4" />

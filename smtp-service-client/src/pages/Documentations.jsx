@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from "react";
+import React, { useCallback, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
 import {
   IconAlertCircle,
@@ -33,9 +33,11 @@ import DocumentationSearch from "../components/DocumentationSearch";
 import ScrollSearchOverlay from "../components/ScrollSearchOverlay";
 import CodeBlock from "../components/CodeBlock";
 import { examples, documentationSections } from "../mockData/docsData";
-import { useUIStore, selectDocsSearchOpen } from "@/stores/useUIStore";
+import { useRouteQuery } from "@/hooks/useRouteQueryParam";
 import { useScrollSpy } from "@/hooks/useScrollSpy";
 import { SMTP_API_BASE_URL } from "@/lib/api-client";
+
+const VALID_DOCS_LANGS = new Set(["curl", "node", "python", "browser", "php", "aspnet"]);
 
 const SIDEBAR_ITEMS = [
   { id: "overview", icon: IconHelpCircle, label: "Overview" },
@@ -51,11 +53,32 @@ const SIDEBAR_ITEMS = [
 ];
 
 const Documentations = () => {
-  const isSearchOpen = useUIStore(selectDocsSearchOpen);
-  const setIsSearchOpen = useUIStore((s) => s.setDocsSearchOpen);
+  const { getParam, setParams } = useRouteQuery();
+  const isSearchOpen = getParam("search") === "open";
+  const setIsSearchOpen = useCallback(
+    (open) => setParams({ search: open ? "open" : null }, { replace: !open }),
+    [setParams]
+  );
+  const urlSection = getParam("section", "");
+  const rawLang = getParam("lang", "curl");
+  const activeLang = VALID_DOCS_LANGS.has(rawLang) ? rawLang : "curl";
 
   const sectionIds = useMemo(() => SIDEBAR_ITEMS.map((item) => item.id), []);
   const { activeId, scrollToSection } = useScrollSpy(sectionIds, { offset: 88 });
+
+  useEffect(() => {
+    if (urlSection && sectionIds.includes(urlSection)) {
+      scrollToSection(urlSection);
+    }
+  }, [urlSection, sectionIds, scrollToSection]);
+
+  const navigateToSection = useCallback(
+    (id) => {
+      setParams({ section: id === "overview" ? null : id, search: null });
+      scrollToSection(id);
+    },
+    [setParams, scrollToSection]
+  );
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -106,7 +129,7 @@ const Documentations = () => {
               <button
                 key={id}
                 type="button"
-                onClick={() => scrollToSection(id)}
+                onClick={() => navigateToSection(id)}
                 className={[
                   "px-3 py-1.5 rounded-md text-xs whitespace-nowrap transition-colors cursor-pointer",
                   active
@@ -137,7 +160,7 @@ const Documentations = () => {
                     <li key={id}>
                       <button
                         type="button"
-                        onClick={() => scrollToSection(id)}
+                        onClick={() => navigateToSection(id)}
                         className={[
                           "w-full cursor-pointer flex items-center gap-2.5 py-2 px-3 rounded-md text-left transition-colors font-medium",
                           active
@@ -471,7 +494,10 @@ data: {"id":"68ff93116cd6d04590c93716","status":"sent","time":"2026-12-09T10:30:
                 Code Examples
               </h2>
 
-              <Tabs defaultValue="curl">
+              <Tabs
+                value={activeLang}
+                onValueChange={(val) => setParams({ lang: val === "curl" ? null : val })}
+              >
                 <TabsList className="flex-wrap h-auto">
                   <TabsTrigger value="curl" className="font-mono text-xs">cURL</TabsTrigger>
                   <TabsTrigger value="node" className="font-mono text-xs">Node.js</TabsTrigger>
@@ -576,7 +602,7 @@ data: {"id":"68ff93116cd6d04590c93716","status":"sent","time":"2026-12-09T10:30:
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
         sections={documentationSections}
-        onSelectSection={scrollToSection}
+        onSelectSection={navigateToSection}
       />
     </div>
   );

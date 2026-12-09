@@ -23,9 +23,6 @@ export const useUIStore = create(
     (set, get) => ({
       themeMode: "system",
       resolvedTheme: resolveTheme("system"),
-      mobileMenuOpen: false,
-      docsSearchOpen: false,
-      terminalTesterOpen: false,
 
       setThemeMode: (mode) => {
         const resolved = applyThemeToDom(mode);
@@ -44,11 +41,6 @@ export const useUIStore = create(
         const resolved = applyThemeToDom("system");
         set({ resolvedTheme: resolved });
       },
-
-      setMobileMenuOpen: (open) => set({ mobileMenuOpen: Boolean(open) }),
-      closeMobileMenu: () => set({ mobileMenuOpen: false }),
-      setDocsSearchOpen: (open) => set({ docsSearchOpen: Boolean(open) }),
-      setTerminalTesterOpen: (open) => set({ terminalTesterOpen: Boolean(open) }),
     }),
     {
       name: "smtplite-ui-storage",
@@ -65,6 +57,3 @@ export const useUIStore = create(
 
 export const selectTheme = (state) => state.resolvedTheme;
 export const selectThemeMode = (state) => state.themeMode;
-export const selectMobileMenuOpen = (state) => state.mobileMenuOpen;
-export const selectDocsSearchOpen = (state) => state.docsSearchOpen;
-export const selectTerminalTesterOpen = (state) => state.terminalTesterOpen;

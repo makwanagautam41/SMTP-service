@@ -82,8 +82,8 @@ const DocumentationSearch = ({ isOpen, onClose, sections, onSelectSection }) => 
           const top = Math.max(0, element.getBoundingClientRect().top + window.scrollY - 88);
           window.scrollTo({ top, behavior: "smooth" });
         }
+        onClose();
       }
-      onClose();
       setSearchQuery("");
     },
     [onClose, onSelectSection]

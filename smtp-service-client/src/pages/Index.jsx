@@ -18,7 +18,7 @@ import CodeBlock from "@/components/CodeBlock";
 import TerminalEmailTester from "@/components/TerminalEmailTester";
 import { SMTP_API_BASE_URL } from "@/lib/api-client";
 import { useAuthStore, selectUser } from "@/stores/useAuthStore";
-import { useUIStore, selectTerminalTesterOpen } from "@/stores/useUIStore";
+import { useRouteQuery } from "@/hooks/useRouteQueryParam";
 
 const SNIPPETS = {
   curl: `curl -X POST "${SMTP_API_BASE_URL}/api/email/send" \\
@@ -94,8 +94,13 @@ const PIPELINE_STEPS = [
 
 export default function Index() {
   const user = useAuthStore(selectUser);
-  const testerOpen = useUIStore(selectTerminalTesterOpen);
-  const setTesterOpen = useUIStore((s) => s.setTerminalTesterOpen);
+  const { getParam, setParams } = useRouteQuery();
+  const testerOpen = getParam("modal") === "tester";
+  const rawSnippet = getParam("snippet", "curl");
+  const activeSnippet = ["curl", "node", "python"].includes(rawSnippet) ? rawSnippet : "curl";
+
+  const setTesterOpen = (open) =>
+    setParams({ modal: open ? "tester" : null }, { replace: !open });
 
   return (
     <div className="bg-background min-h-screen">
@@ -150,7 +155,12 @@ export default function Index() {
 
             <div className="lg:col-span-6">
               <div className="rounded-xl border border-border bg-card p-4 sm:p-5 shadow-xs">
-                <Tabs defaultValue="curl">
+                <Tabs
+                  value={activeSnippet}
+                  onValueChange={(val) =>
+                    setParams({ snippet: val === "curl" ? null : val })
+                  }
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3 mb-2">
                     <span className="font-mono text-xs text-muted-foreground">
                       POST /api/email/send
