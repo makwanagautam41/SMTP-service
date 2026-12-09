@@ -13,6 +13,7 @@
 - Updated `smtp-service-server` (`apiKeyAuth`, `emailRoutes`, `worker.js`, `server.js`) to authenticate and dispatch emails through each API key's bound `AppCredential` and log credential/template analytics metadata.
 - Migrated all shadcn/ui primitives and shared components (`CodeBlock`, `DocumentationSearch`, `ScrollSearchOverlay`, `TemplatePreviewModal`, `TerminalEmailTester`) to `@tabler/icons-react`, added `ConfirmAlertDialog`, `EmptyState`, `ErrorState`, `ListSkeleton`, and removed `TerminalInput.jsx` and `useThemeStyles.js`.
 - Rebuilt global layout and navigation (`SiteHeader`, `SiteFooter`, `PageHeader`, `Section`, `CTABanner`), removed top navbar gap and heavy vertical padding, added top-level `API Keys`, `App Credentials`, `SMTPLite`, removed desktop Sign Out and mobile navbar theme toggle, made mobile `Sheet` full-width with auto-close, wired `QueryClientProvider` + central `401` handler in `main.jsx`/`App.jsx`, deleted `QuickStart` & `InformationPage` (`/quick-start`, `/privacy`, `/terms`, `/status`), and added the long-form `/smtplite` page.
+- Redesigned Home page (`src/pages/Index.jsx`) with hero, multi-language API code tabs, 4-step pipeline flow, alternating feature rows with custom visuals, and closing CTA.
 
 ## Remaining
 
@@ -22,7 +23,6 @@
 - [ ] Remove legacy React Contexts (`src/context/`) once remaining pages migrate to TanStack Query hooks
 
 ### Frontend Pages
-- [ ] Home page redesign: hero + real multi-language snippet + step-by-step flow + alternating feature rows with visuals + closing CTA (production copy)
 - [ ] Docs page: full-width layout, smooth accurate `useScrollSpy` with sticky navbar offset, clean production copy (`SMTPLite`, zero emojis)
 - [ ] Profile page (`/profile`): remove API Keys & App Credentials, editable profile details, `InputOTP` dialog for email verification, Sign Out action
 - [ ] App Credentials page (`/app-credentials`): multi-credential list with shared `DropdownMenu`, create/edit `Dialog`, `AlertDialog` delete confirmation
