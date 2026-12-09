@@ -61,7 +61,7 @@ export const templateEndpoints = {
 };
 
 export const dashboardEndpoints = {
-  getStats: ({ page = 1, limit = 10, status = "all", range = "30d", search = "" } = {}) => {
+  getStats: ({ page = 1, limit = 10, status = "all", range = "30d", search = "", apiKeyId = "all" } = {}) => {
     const params = new URLSearchParams({
       page: String(page),
       limit: String(limit),
@@ -69,6 +69,7 @@ export const dashboardEndpoints = {
       range: String(range),
     });
     if (search) params.set("search", search);
+    if (apiKeyId && apiKeyId !== "all") params.set("apiKeyId", String(apiKeyId));
     return apiClient.get(`/users/dashboard?${params.toString()}`);
   },
   getPreferences: () => apiClient.get("/users/dashboard/preferences"),

@@ -7,7 +7,9 @@ import { queryKeys } from "@/lib/query-keys";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useDashboardPrefsStore } from "@/stores/useDashboardPrefsStore";
 
-export function useDashboardQuery(params = { page: 1, limit: 10, status: "all", range: "30d", search: "" }) {
+export function useDashboardQuery(
+  params = { page: 1, limit: 10, status: "all", range: "30d", search: "", apiKeyId: "all" }
+) {
   const user = useAuthStore((s) => s.user);
   const syncPreferences = useDashboardPrefsStore((s) => s.syncPreferences);
 

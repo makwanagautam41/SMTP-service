@@ -23,11 +23,14 @@ import {
   useDashboardPrefsStore,
 } from "@/stores/useDashboardPrefsStore";
 import { useUpdateDashboardPrefsMutation } from "@/hooks/useDashboardQueries";
+import { useRouteQuery } from "@/hooks/useRouteQueryParam";
 
 export default function DashboardCustomizer() {
   const layout = useDashboardPrefsStore((s) => s.layout);
   const widgets = useDashboardPrefsStore((s) => s.widgets);
   const updateMutation = useUpdateDashboardPrefsMutation();
+  const { getParam, setParams } = useRouteQuery();
+  const isOpen = getParam("customize") === "1";
 
   const persistPrefs = (nextLayout, nextWidgets) => {
     const normalized = nextWidgets.map((w, idx) => ({
@@ -70,7 +73,12 @@ export default function DashboardCustomizer() {
   };
 
   return (
-    <Sheet>
+    <Sheet
+      open={isOpen}
+      onOpenChange={(open) =>
+        setParams({ customize: open ? "1" : null }, { replace: !open })
+      }
+    >
       <SheetTrigger asChild>
         <Button variant="outline" size="sm" className="gap-1.5">
           <IconAdjustmentsHorizontal className="size-4" />

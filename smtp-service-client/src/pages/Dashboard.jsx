@@ -52,12 +52,20 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from "@/components/ui/pagination";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import PageHeader from "@/components/site/page-header";
 import DashboardCustomizer from "@/components/dashboard/DashboardCustomizer";
 import { EmptyState, ErrorState } from "@/components/shared/StateViews";
 import { useDashboardQuery } from "@/hooks/useDashboardQueries";
 import { useDashboardPrefsStore } from "@/stores/useDashboardPrefsStore";
+import { useRouteQuery } from "@/hooks/useRouteQueryParam";
 
 function DashboardSkeleton() {
   return (
@@ -107,32 +115,48 @@ function StatusBadge({ status }) {
   );
 }
 
-export default function Dashboard() {
-  const [page, setPage] = useState(1);
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [searchInput, setSearchInput] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [selectedEmail, setSelectedEmail] = useState(null);
+const VALID_RANGES = new Set(["7d", "30d", "90d"]);
+const VALID_STATUSES = new Set(["all", "sent", "failed", "pending"]);
 
-  const range = useDashboardPrefsStore((s) => s.range);
-  const setRange = useDashboardPrefsStore((s) => s.setRange);
-  const layout = useDashboardPrefsStore((s) => s.layout);
-  const widgets = useDashboardPrefsStore((s) => s.widgets);
+export default function Dashboard() {
+  const { getParam, setParams } = useRouteQuery();
+
+  const rawRange = getParam("range", "30d");
+  const range = VALID_RANGES.has(rawRange) ? rawRange : "30d";
+
+  const rawStatus = getParam("status", "all");
+  const statusFilter = VALID_STATUSES.has(rawStatus) ? rawStatus : "all";
+
+  const apiKeyFilter = getParam("apiKey", "all") || "all";
+  const page = Math.max(parseInt(getParam("page", "1"), 10) || 1, 1);
+  const urlSearch = getParam("search", "");
+  const selectedEmailId = getParam("emailId", "");
+
+  const [searchInput, setSearchInput] = useState(urlSearch);
 
   useEffect(() => {
+    setSearchInput(urlSearch);
+  }, [urlSearch]);
+
+  useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === urlSearch) return;
     const timer = setTimeout(() => {
-      setDebouncedSearch(searchInput.trim());
-      setPage(1);
+      setParams({ search: trimmed || null, page: null }, { replace: true });
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchInput, urlSearch, setParams]);
+
+  const layout = useDashboardPrefsStore((s) => s.layout);
+  const widgets = useDashboardPrefsStore((s) => s.widgets);
 
   const { data, isLoading, isError, error, refetch, isFetching } = useDashboardQuery({
     page,
     limit: 10,
     status: statusFilter,
     range,
-    search: debouncedSearch,
+    search: urlSearch,
+    apiKeyId: apiKeyFilter,
   });
 
   if (isLoading && !data) {
@@ -166,6 +190,7 @@ export default function Dashboard() {
   const {
     summary = {},
     timeSeries = [],
+    availableApiKeys = [],
     apiKeyUsage = [],
     credentialUsage = [],
     templateUsage = [],
@@ -173,6 +198,24 @@ export default function Dashboard() {
     recentEmails = [],
     pagination = { page: 1, totalPages: 1, totalFiltered: 0 },
   } = data || {};
+
+  const filterKeysList = availableApiKeys.length > 0 ? availableApiKeys : apiKeyUsage;
+  const activeKeyObj =
+    apiKeyFilter !== "all"
+      ? filterKeysList.find((k) => String(k._id) === String(apiKeyFilter))
+      : null;
+
+  const selectedEmail = selectedEmailId
+    ? [...recentEmails, ...recentActivity].find(
+        (item) => String(item._id) === String(selectedEmailId)
+      ) || null
+    : null;
+
+  const openEmailDetail = (item) => {
+    if (item?._id) {
+      setParams({ emailId: item._id });
+    }
+  };
 
   const pieData = [
     { name: "Sent", value: summary.sentEmails || 0, color: "var(--foreground)" },
@@ -363,38 +406,53 @@ export default function Dashboard() {
                 </p>
               ) : (
                 <div className="space-y-2.5">
-                  {apiKeyUsage.map((keyItem) => (
-                    <div
-                      key={keyItem._id}
-                      className="rounded-lg border border-border bg-muted/30 p-3 flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <IconKey className="size-3.5 text-muted-foreground shrink-0" />
-                          <span className="text-xs font-semibold text-foreground truncate">
-                            {keyItem.name || "Untitled key"}
-                          </span>
-                          <Badge
-                            variant={keyItem.active ? "outline" : "secondary"}
-                            className="text-[10px] font-mono"
-                          >
-                            {keyItem.active ? "Active" : "Inactive"}
-                          </Badge>
+                  {apiKeyUsage.map((keyItem) => {
+                    const isKeySelected = String(apiKeyFilter) === String(keyItem._id);
+                    return (
+                      <button
+                        key={keyItem._id}
+                        type="button"
+                        onClick={() =>
+                          setParams({
+                            apiKey: isKeySelected ? null : keyItem._id,
+                            page: null,
+                          })
+                        }
+                        className={[
+                          "w-full text-left rounded-lg border p-3 flex items-center justify-between gap-3 transition-colors cursor-pointer",
+                          isKeySelected
+                            ? "border-foreground bg-muted"
+                            : "border-border bg-muted/30 hover:bg-muted/60",
+                        ].join(" ")}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <IconKey className="size-3.5 text-muted-foreground shrink-0" />
+                            <span className="text-xs font-semibold text-foreground truncate">
+                              {keyItem.name || "Untitled key"}
+                            </span>
+                            <Badge
+                              variant={keyItem.active ? "outline" : "secondary"}
+                              className="text-[10px] font-mono"
+                            >
+                              {keyItem.active ? "Active" : "Inactive"}
+                            </Badge>
+                          </div>
+                          <p className="text-[11px] font-mono text-muted-foreground truncate mt-1">
+                            {keyItem.appCredential?.appUserEmail || "Default sender"}
+                          </p>
                         </div>
-                        <p className="text-[11px] font-mono text-muted-foreground truncate mt-1">
-                          {keyItem.appCredential?.appUserEmail || "Default sender"}
-                        </p>
-                      </div>
-                      <div className="text-right font-mono shrink-0">
-                        <p className="text-sm font-semibold tabular-nums">
-                          {keyItem.usageCount || 0}
-                        </p>
-                        <p className="text-[10px] text-muted-foreground">
-                          {keyItem.sentCount || 0} sent · {keyItem.failedCount || 0} fail
-                        </p>
-                      </div>
-                    </div>
-                  ))}
+                        <div className="text-right font-mono shrink-0">
+                          <p className="text-sm font-semibold tabular-nums">
+                            {keyItem.usageCount || 0}
+                          </p>
+                          <p className="text-[10px] text-muted-foreground">
+                            {keyItem.sentCount || 0} sent · {keyItem.failedCount || 0} fail
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </CardContent>
@@ -523,7 +581,7 @@ export default function Dashboard() {
                     <button
                       key={item._id}
                       type="button"
-                      onClick={() => setSelectedEmail(item)}
+                      onClick={() => openEmailDetail(item)}
                       className="w-full text-left rounded-lg border border-border bg-muted/20 hover:bg-muted/50 p-3 transition-colors cursor-pointer flex items-start justify-between gap-3"
                     >
                       <div className="min-w-0 space-y-0.5">
@@ -587,8 +645,7 @@ export default function Dashboard() {
                     variant={statusFilter === status ? "default" : "outline"}
                     size="xs"
                     onClick={() => {
-                      setStatusFilter(status);
-                      setPage(1);
+                      setParams({ status: status === "all" ? null : status, page: null });
                     }}
                     className="capitalize"
                   >
@@ -625,7 +682,7 @@ export default function Dashboard() {
                         {recentEmails.map((email) => (
                           <TableRow
                             key={email._id}
-                            onClick={() => setSelectedEmail(email)}
+                            onClick={() => openEmailDetail(email)}
                             className="cursor-pointer"
                           >
                             <TableCell className="font-medium max-w-[220px] truncate">
@@ -655,7 +712,7 @@ export default function Dashboard() {
                       <button
                         key={email._id}
                         type="button"
-                        onClick={() => setSelectedEmail(email)}
+                        onClick={() => openEmailDetail(email)}
                         className="w-full text-left p-4 space-y-2 hover:bg-muted/40 transition-colors cursor-pointer"
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -690,7 +747,10 @@ export default function Dashboard() {
                           href="#"
                           onClick={(e) => {
                             e.preventDefault();
-                            if (page > 1) setPage((p) => p - 1);
+                            if (page > 1) {
+                              const nextPage = page - 1;
+                              setParams({ page: nextPage <= 1 ? null : nextPage });
+                            }
                           }}
                           className={page <= 1 ? "pointer-events-none opacity-50" : ""}
                         />
@@ -700,7 +760,9 @@ export default function Dashboard() {
                           href="#"
                           onClick={(e) => {
                             e.preventDefault();
-                            if (page < pagination.totalPages) setPage((p) => p + 1);
+                            if (page < pagination.totalPages) {
+                              setParams({ page: page + 1 });
+                            }
                           }}
                           className={
                             page >= pagination.totalPages ? "pointer-events-none opacity-50" : ""
@@ -731,7 +793,37 @@ export default function Dashboard() {
         description="Monitor queue throughput, delivery rates, API key activity, and per-credential performance."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Tabs value={range} onValueChange={setRange}>
+            <Select
+              value={apiKeyFilter}
+              onValueChange={(value) =>
+                setParams({ apiKey: value === "all" ? null : value, page: null })
+              }
+            >
+              <SelectTrigger
+                size="sm"
+                className="w-full sm:w-[210px] font-mono text-xs"
+                aria-label="Filter dashboard records by API key"
+              >
+                <IconKey className="size-3.5 text-muted-foreground shrink-0" />
+                <SelectValue placeholder="All API Keys" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All API Keys</SelectItem>
+                {filterKeysList.map((keyItem) => (
+                  <SelectItem key={keyItem._id} value={String(keyItem._id)}>
+                    {keyItem.name || "Untitled key"}
+                    {!keyItem.active ? " (Inactive)" : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Tabs
+              value={range}
+              onValueChange={(val) =>
+                setParams({ range: val === "30d" ? null : val, page: null })
+              }
+            >
               <TabsList>
                 <TabsTrigger value="7d" className="font-mono text-xs">
                   7d
@@ -766,6 +858,31 @@ export default function Dashboard() {
       />
 
       <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        {activeKeyObj && (
+          <div className="rounded-lg border border-border bg-muted/40 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <IconKey className="size-4 text-muted-foreground shrink-0" />
+              <span className="text-muted-foreground">Filtered by API key:</span>
+              <span className="font-semibold text-foreground truncate">
+                {activeKeyObj.name || "Untitled key"}
+              </span>
+              {activeKeyObj.appCredential?.appUserEmail && (
+                <span className="font-mono text-muted-foreground hidden sm:inline truncate">
+                  ({activeKeyObj.appCredential.appUserEmail})
+                </span>
+              )}
+            </div>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => setParams({ apiKey: null, page: null })}
+              className="gap-1 text-muted-foreground hover:text-foreground"
+            >
+              <IconX className="size-3.5" />
+              Clear key filter
+            </Button>
+          </div>
+        )}
         {enabledWidgets.length === 0 ? (
           <EmptyState
             icon={IconActivity}
@@ -795,7 +912,10 @@ export default function Dashboard() {
       </div>
 
       {/* Email Detail Dialog */}
-      <Dialog open={Boolean(selectedEmail)} onOpenChange={(open) => !open && setSelectedEmail(null)}>
+      <Dialog
+        open={Boolean(selectedEmail)}
+        onOpenChange={(open) => !open && setParams({ emailId: null }, { replace: true })}
+      >
         <DialogContent className="sm:max-w-xl max-h-[88vh] overflow-y-auto">
           {selectedEmail && (
             <>
