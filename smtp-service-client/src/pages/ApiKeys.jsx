@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   IconAlertCircle,
@@ -54,8 +54,10 @@ import {
   useUpdateApiKeyMutation,
 } from "@/hooks/useApiKeyQueries";
 import { useCredentialsQuery } from "@/hooks/useCredentialQueries";
+import { useRouteQuery } from "@/hooks/useRouteQueryParam";
 
 export default function ApiKeys() {
+  const { getParam, setParams } = useRouteQuery();
   const {
     data: apiKeys = [],
     isLoading,
@@ -71,25 +73,45 @@ export default function ApiKeys() {
   const toggleMutation = useToggleApiKeyMutation();
   const deleteMutation = useDeleteApiKeyMutation();
 
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editingKey, setEditingKey] = useState(null);
+  const modalParam = getParam("modal");
+  const editId = getParam("edit");
+  const deleteId = getParam("delete");
+
+  const editingKey = editId
+    ? apiKeys.find((k) => String(k._id) === String(editId)) || null
+    : null;
+  const dialogOpen = modalParam === "create" || Boolean(editingKey);
+  const deleteTarget = deleteId
+    ? apiKeys.find((k) => String(k._id) === String(deleteId)) || null
+    : null;
+
   const [nameInput, setNameInput] = useState("");
   const [selectedCredId, setSelectedCredId] = useState("");
   const [copiedId, setCopiedId] = useState(null);
-  const [deleteTarget, setDeleteTarget] = useState(null);
+
+  useEffect(() => {
+    if (editingKey) {
+      setNameInput(editingKey.name || "");
+      setSelectedCredId(editingKey.appCredential?._id || credentials[0]?._id || "");
+    } else if (modalParam === "create") {
+      setNameInput("");
+      setSelectedCredId(credentials[0]?._id || "");
+    }
+  }, [editingKey, modalParam, credentials]);
+
+  const closeDialog = () => {
+    setParams({ modal: null, edit: null }, { replace: true });
+    setNameInput("");
+  };
 
   const openCreateDialog = () => {
-    setEditingKey(null);
     setNameInput("");
     setSelectedCredId(credentials[0]?._id || "");
-    setDialogOpen(true);
+    setParams({ modal: "create", edit: null });
   };
 
   const openEditDialog = (keyItem) => {
-    setEditingKey(keyItem);
-    setNameInput(keyItem.name || "");
-    setSelectedCredId(keyItem.appCredential?._id || credentials[0]?._id || "");
-    setDialogOpen(true);
+    setParams({ edit: keyItem._id, modal: null });
   };
 
   const handleSubmit = async (e) => {
@@ -116,9 +138,7 @@ export default function ApiKeys() {
       });
     }
 
-    setDialogOpen(false);
-    setEditingKey(null);
-    setNameInput("");
+    closeDialog();
   };
 
   const handleCopy = async (id, value) => {
@@ -135,7 +155,7 @@ export default function ApiKeys() {
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     await deleteMutation.mutateAsync(deleteTarget._id);
-    setDeleteTarget(null);
+    setParams({ delete: null }, { replace: true });
   };
 
   const isSaving = createMutation.isPending || updateMutation.isPending;
@@ -315,7 +335,7 @@ export default function ApiKeys() {
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
                             variant="destructive"
-                            onClick={() => setDeleteTarget(k)}
+                            onClick={() => setParams({ delete: k._id })}
                           >
                             <IconTrash className="size-4" />
                             Delete
@@ -332,7 +352,12 @@ export default function ApiKeys() {
       </div>
 
       {/* Create / Edit Key Dialog */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+      <Dialog
+        open={dialogOpen}
+        onOpenChange={(open) => {
+          if (!open) closeDialog();
+        }}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{editingKey ? "Edit API Key" : "Generate API Key"}</DialogTitle>
@@ -374,7 +399,7 @@ export default function ApiKeys() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setDialogOpen(false)}
+                onClick={closeDialog}
               >
                 Cancel
               </Button>
@@ -395,7 +420,7 @@ export default function ApiKeys() {
       <ConfirmAlertDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null);
+          if (!open) setParams({ delete: null }, { replace: true });
         }}
         onConfirm={handleConfirmDelete}
         loading={deleteMutation.isPending}

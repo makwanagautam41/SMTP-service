@@ -47,6 +47,7 @@ import {
   usePublicTemplatesQuery,
   useSaveTemplateCopyMutation,
 } from "@/hooks/useTemplateQueries";
+import { useRouteQuery } from "@/hooks/useRouteQueryParam";
 
 const PAGE_LIMIT = 9;
 
@@ -67,30 +68,37 @@ function buildPageNumbers(currentPage, totalPages) {
 export default function EmailTemplate() {
   const user = useAuthStore(selectUser);
   const navigate = useNavigate();
+  const { getParam, setParams } = useRouteQuery();
 
-  const [activeTab, setActiveTab] = useState("public");
-  const [page, setPage] = useState(1);
-  const [searchInput, setSearchInput] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const rawTab = getParam("tab", "public");
+  const activeTab = user && rawTab === "my" ? "my" : "public";
+  const page = Math.max(parseInt(getParam("page", "1"), 10) || 1, 1);
+  const urlSearch = getParam("search", "");
+  const previewId = getParam("preview", "");
+  const rawPreviewMode = getParam("mode", "template");
+  const previewMode = rawPreviewMode === "details" ? "details" : "template";
+  const deleteId = getParam("delete", "");
 
-  const [selectedTemplate, setSelectedTemplate] = useState(null);
-  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
-  const [previewMode, setPreviewMode] = useState("template");
-  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [searchInput, setSearchInput] = useState(urlSearch);
   const [savingTemplateId, setSavingTemplateId] = useState(null);
 
   useEffect(() => {
+    setSearchInput(urlSearch);
+  }, [urlSearch]);
+
+  useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === urlSearch) return;
     const timer = setTimeout(() => {
-      setDebouncedSearch(searchInput.trim());
-      setPage(1);
+      setParams({ search: trimmed || null, page: null }, { replace: true });
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchInput, urlSearch, setParams]);
 
   const queryParams = {
     page,
     limit: PAGE_LIMIT,
-    search: debouncedSearch,
+    search: urlSearch,
   };
 
   const publicQuery = usePublicTemplatesQuery(queryParams, activeTab === "public");
@@ -106,24 +114,35 @@ export default function EmailTemplate() {
     hasPrevPage: false,
   };
 
+  const selectedTemplate = previewId
+    ? templates.find((t) => String(t._id) === String(previewId)) || null
+    : null;
+  const isPreviewOpen = Boolean(selectedTemplate);
+  const deleteTarget = deleteId
+    ? templates.find((t) => String(t._id) === String(deleteId)) || null
+    : null;
+
   const deleteMutation = useDeleteTemplateMutation();
   const saveCopyMutation = useSaveTemplateCopyMutation();
 
   const handleTabChange = (nextTab) => {
-    setActiveTab(nextTab);
-    setPage(1);
+    setParams({
+      tab: nextTab === "public" ? null : nextTab,
+      page: null,
+    });
   };
 
   const handlePageChange = (nextPage) => {
     if (nextPage < 1 || nextPage > pagination.totalPages) return;
-    setPage(nextPage);
+    setParams({ page: nextPage <= 1 ? null : nextPage });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const openPreview = (template, mode) => {
-    setSelectedTemplate(template);
-    setPreviewMode(mode);
-    setIsPreviewOpen(true);
+    setParams({
+      preview: template._id,
+      mode: mode === "template" ? null : mode,
+    });
   };
 
   const handleSaveToMyTemplates = async (template) => {
@@ -146,7 +165,7 @@ export default function EmailTemplate() {
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     await deleteMutation.mutateAsync(deleteTarget._id);
-    setDeleteTarget(null);
+    setParams({ delete: null }, { replace: true });
   };
 
   const pageNumbers = buildPageNumbers(pagination.page || page, pagination.totalPages || 1);
@@ -222,17 +241,24 @@ export default function EmailTemplate() {
         ) : templates.length === 0 ? (
           <EmptyState
             icon={IconTemplate}
-            title={debouncedSearch ? "No matching templates" : "No templates found"}
+            title={urlSearch ? "No matching templates" : "No templates found"}
             description={
-              debouncedSearch
-                ? `No templates match "${debouncedSearch}".`
+              urlSearch
+                ? `No templates match "${urlSearch}".`
                 : activeTab === "my"
                   ? "Create a template or save one from the Public Gallery to start using it with your API keys."
                   : "No public templates are currently available."
             }
             action={
-              debouncedSearch ? (
-                <Button variant="outline" size="sm" onClick={() => setSearchInput("")}>
+              urlSearch ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSearchInput("");
+                    setParams({ search: null, page: null }, { replace: true });
+                  }}
+                >
                   Clear search
                 </Button>
               ) : (
@@ -291,7 +317,7 @@ export default function EmailTemplate() {
                               {isOwner ? (
                                 <DropdownMenuItem
                                   variant="destructive"
-                                  onClick={() => setDeleteTarget(template)}
+                                  onClick={() => setParams({ delete: template._id })}
                                 >
                                   <IconTrash className="size-4" />
                                   Delete
@@ -414,13 +440,13 @@ export default function EmailTemplate() {
         isOpen={isPreviewOpen}
         template={selectedTemplate}
         previewMode={previewMode}
-        onClose={() => setIsPreviewOpen(false)}
+        onClose={() => setParams({ preview: null, mode: null }, { replace: true })}
       />
 
       <ConfirmAlertDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null);
+          if (!open) setParams({ delete: null }, { replace: true });
         }}
         onConfirm={handleConfirmDelete}
         loading={deleteMutation.isPending}

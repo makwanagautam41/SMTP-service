@@ -40,20 +40,23 @@ import {
   useUpdateProfileMutation,
   useVerifyEmailOtpMutation,
 } from "@/hooks/useAuthQueries";
+import { useRouteQuery } from "@/hooks/useRouteQueryParam";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function Profile() {
   const navigate = useNavigate();
+  const { getParam, setParams } = useRouteQuery();
   const { data: user, isLoading, isError, refetch, isFetching } = useSessionQuery();
   const updateProfileMutation = useUpdateProfileMutation();
   const requestOtpMutation = useRequestEmailOtpMutation();
   const verifyOtpMutation = useVerifyEmailOtpMutation();
   const logoutMutation = useLogoutMutation();
 
+  const emailDialogOpen = getParam("modal") === "change-email";
+  const emailStep = getParam("step", "request") === "verify" ? "verify" : "request";
+
   const [nameInput, setNameInput] = useState("");
-  const [emailDialogOpen, setEmailDialogOpen] = useState(false);
-  const [emailStep, setEmailStep] = useState("request"); // "request" | "verify"
   const [newEmail, setNewEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [cooldown, setCooldown] = useState(0);
@@ -104,10 +107,13 @@ export default function Profile() {
   };
 
   const openEmailChangeDialog = () => {
-    setEmailStep("request");
     setNewEmail("");
     setOtp("");
-    setEmailDialogOpen(true);
+    setParams({ modal: "change-email", step: null });
+  };
+
+  const closeEmailChangeDialog = () => {
+    setParams({ modal: null, step: null }, { replace: true });
   };
 
   const handleSendOtp = async (e) => {
@@ -122,7 +128,7 @@ export default function Profile() {
       return;
     }
     await requestOtpMutation.mutateAsync(trimmed);
-    setEmailStep("verify");
+    setParams({ modal: "change-email", step: "verify" });
     setOtp("");
     setCooldown(60);
   };
@@ -134,7 +140,7 @@ export default function Profile() {
       return;
     }
     await verifyOtpMutation.mutateAsync(otp);
-    setEmailDialogOpen(false);
+    closeEmailChangeDialog();
   };
 
   const handleSignOut = async () => {
@@ -304,7 +310,12 @@ export default function Profile() {
       </div>
 
       {/* Email Change + Input OTP Dialog */}
-      <Dialog open={emailDialogOpen} onOpenChange={setEmailDialogOpen}>
+      <Dialog
+        open={emailDialogOpen}
+        onOpenChange={(open) => {
+          if (!open) closeEmailChangeDialog();
+        }}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
@@ -336,7 +347,7 @@ export default function Profile() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setEmailDialogOpen(false)}
+                  onClick={closeEmailChangeDialog}
                 >
                   Cancel
                 </Button>
@@ -382,7 +393,7 @@ export default function Profile() {
                   <span>·</span>
                   <button
                     type="button"
-                    onClick={() => setEmailStep("request")}
+                    onClick={() => setParams({ modal: "change-email", step: null })}
                     className="underline cursor-pointer"
                   >
                     Change email
@@ -394,7 +405,7 @@ export default function Profile() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setEmailDialogOpen(false)}
+                  onClick={closeEmailChangeDialog}
                 >
                   Cancel
                 </Button>

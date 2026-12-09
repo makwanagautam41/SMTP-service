@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   IconDotsVertical,
   IconEye,
@@ -40,6 +40,7 @@ import {
   useDeleteCredentialMutation,
   useUpdateCredentialMutation,
 } from "@/hooks/useCredentialQueries";
+import { useRouteQuery } from "@/hooks/useRouteQueryParam";
 
 const EMPTY_FORM = {
   appName: "",
@@ -48,6 +49,7 @@ const EMPTY_FORM = {
 };
 
 export default function AppCredentials() {
+  const { getParam, setParams } = useRouteQuery();
   const { data: credentials = [], isLoading, isError, error, refetch, isFetching } =
     useCredentialsQuery();
   const createMutation = useCreateCredentialMutation();
@@ -55,28 +57,46 @@ export default function AppCredentials() {
   const deleteMutation = useDeleteCredentialMutation();
   const decryptMutation = useDecryptCredentialMutation();
 
-  const [formDialogOpen, setFormDialogOpen] = useState(false);
-  const [editingCredential, setEditingCredential] = useState(null);
-  const [formData, setFormData] = useState(EMPTY_FORM);
+  const modalParam = getParam("modal");
+  const editId = getParam("edit");
+  const deleteId = getParam("delete");
 
+  const editingCredential = editId
+    ? credentials.find((c) => String(c._id) === String(editId)) || null
+    : null;
+  const formDialogOpen = modalParam === "create" || Boolean(editingCredential);
+  const deleteTarget = deleteId
+    ? credentials.find((c) => String(c._id) === String(deleteId)) || null
+    : null;
+
+  const [formData, setFormData] = useState(EMPTY_FORM);
   const [revealedMap, setRevealedMap] = useState({});
   const [revealingId, setRevealingId] = useState(null);
-  const [deleteTarget, setDeleteTarget] = useState(null);
+
+  useEffect(() => {
+    if (editingCredential) {
+      setFormData({
+        appName: editingCredential.appName || "",
+        appUserEmail: editingCredential.appUserEmail || "",
+        appPassword: "",
+      });
+    } else if (modalParam === "create") {
+      setFormData(EMPTY_FORM);
+    }
+  }, [editingCredential, modalParam]);
+
+  const closeFormDialog = () => {
+    setParams({ modal: null, edit: null }, { replace: true });
+    setFormData(EMPTY_FORM);
+  };
 
   const openCreateDialog = () => {
-    setEditingCredential(null);
     setFormData(EMPTY_FORM);
-    setFormDialogOpen(true);
+    setParams({ modal: "create", edit: null });
   };
 
   const openEditDialog = (cred) => {
-    setEditingCredential(cred);
-    setFormData({
-      appName: cred.appName || "",
-      appUserEmail: cred.appUserEmail || "",
-      appPassword: "",
-    });
-    setFormDialogOpen(true);
+    setParams({ edit: cred._id, modal: null });
   };
 
   const handleSubmit = async (e) => {
@@ -108,9 +128,7 @@ export default function AppCredentials() {
       await createMutation.mutateAsync({ appName, appUserEmail, appPassword });
     }
 
-    setFormDialogOpen(false);
-    setFormData(EMPTY_FORM);
-    setEditingCredential(null);
+    closeFormDialog();
   };
 
   const handleToggleReveal = async (credId) => {
@@ -143,7 +161,7 @@ export default function AppCredentials() {
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     await deleteMutation.mutateAsync(deleteTarget._id);
-    setDeleteTarget(null);
+    setParams({ delete: null }, { replace: true });
   };
 
   const isSubmitting = createMutation.isPending || updateMutation.isPending;
@@ -243,7 +261,7 @@ export default function AppCredentials() {
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
                             variant="destructive"
-                            onClick={() => setDeleteTarget(cred)}
+                            onClick={() => setParams({ delete: cred._id })}
                           >
                             <IconTrash className="size-4" />
                             Delete
@@ -291,7 +309,12 @@ export default function AppCredentials() {
       </div>
 
       {/* Create / Edit Credential Dialog */}
-      <Dialog open={formDialogOpen} onOpenChange={setFormDialogOpen}>
+      <Dialog
+        open={formDialogOpen}
+        onOpenChange={(open) => {
+          if (!open) closeFormDialog();
+        }}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
@@ -355,7 +378,7 @@ export default function AppCredentials() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setFormDialogOpen(false)}
+                onClick={closeFormDialog}
               >
                 Cancel
               </Button>
@@ -372,9 +395,12 @@ export default function AppCredentials() {
       <ConfirmAlertDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => {
-          if (!open) setDeleteTarget(null);
+          if (!open) setParams({ delete: null }, { replace: true });
         }}
-        onConfirm={handleConfirmDelete}
+        onConfirm={async () => {
+          await handleConfirmDelete();
+          setParams({ delete: null }, { replace: true });
+        }}
         loading={deleteMutation.isPending}
         title="Delete App Credential"
         description={`Deleting "${deleteTarget?.appName}" (${deleteTarget?.appUserEmail}) will permanently remove it and any API keys bound to it.`}

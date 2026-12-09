@@ -19,6 +19,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import PageHeader from "@/components/site/page-header";
 import { useCreateTemplateMutation } from "@/hooks/useTemplateQueries";
+import { useRouteQuery } from "@/hooks/useRouteQueryParam";
 
 const DYNAMIC_VARIABLES = [
   { key: "{{name}}", value: "Alex Morgan", description: "Recipient full name" },
@@ -39,13 +40,18 @@ const DEFAULT_PLACEHOLDER = `<div style="font-family: system-ui, sans-serif; pad
 
 export default function EmailTemplateBuilder() {
   const navigate = useNavigate();
+  const { getParam, setParams } = useRouteQuery();
   const createTemplateMutation = useCreateTemplateMutation();
 
   const [emailSubject, setEmailSubject] = useState("");
   const [htmlContent, setHtmlContent] = useState("");
   const [templateStatus, setTemplateStatus] = useState("active");
   const [templateVisibility, setTemplateVisibility] = useState("private");
-  const [showVariableGuide, setShowVariableGuide] = useState(false);
+  const showVariableGuide = getParam("variables") === "1";
+  const setShowVariableGuide = (updater) => {
+    const next = typeof updater === "function" ? updater(showVariableGuide) : updater;
+    setParams({ variables: next ? "1" : null }, { replace: true });
+  };
 
   const isTemplateActive = templateStatus === "active";
   const isTemplatePublic = templateVisibility === "public";
