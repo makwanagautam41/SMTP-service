@@ -5,7 +5,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
-import { XIcon } from "lucide-react"
+import { IconX } from "@tabler/icons-react"
 
 function Dialog({
   ...props
@@ -86,7 +86,7 @@ function DialogContent({
                 size="icon-sm"
                 className="absolute top-4 right-4"
               >
-                <XIcon />
+                <IconX />
                 <span className="sr-only">Close</span>
               </Button>
             }

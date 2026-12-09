@@ -1,7 +1,7 @@
 import * as React from "react"
 import { cn } from "cn"
 import { OTPInput, OTPInputContext } from "input-otp"
-import { MinusIcon } from "lucide-react"
+import { IconMinus } from "@tabler/icons-react"
 
 function InputOTP({
   className,
@@ -76,8 +76,7 @@ function InputOTPSeparator({
       role="separator"
       {...props}
     >
-      <MinusIcon
-      />
+      <IconMinus />
     </div>
   )
 }
