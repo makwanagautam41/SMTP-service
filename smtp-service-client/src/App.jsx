@@ -22,6 +22,7 @@ import { Toaster } from "@/components/ui/sonner";
 import SiteHeader from "@/components/site/header";
 import SiteFooter from "@/components/site/footer";
 import { registerUnauthorizedHandler } from "@/lib/api-client";
+import { queryKeys } from "@/lib/query-keys";
 import { useSessionQuery } from "@/hooks/useAuthQueries";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useUIStore, applyThemeToDom } from "@/stores/useUIStore";
@@ -51,18 +52,20 @@ const App = () => {
   useEffect(() => {
     registerUnauthorizedHandler(() => {
       clearUser();
-      qc.clear();
+      qc.setQueryData(queryKeys.auth.me(), null);
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "auth" });
       const isAuthRoute =
         location.pathname.startsWith("/login") ||
         location.pathname.startsWith("/register");
       if (!isAuthRoute) {
         toast.error("Your session expired. Please sign in again.");
-        navigate(`/login?redirect=${encodeURIComponent(location.pathname)}`, {
+        const target = `${location.pathname}${location.search}`;
+        navigate(`/login?redirect=${encodeURIComponent(target)}`, {
           replace: true,
         });
       }
     });
-  }, [clearUser, qc, navigate, location.pathname]);
+  }, [clearUser, qc, navigate, location.pathname, location.search]);
 
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">

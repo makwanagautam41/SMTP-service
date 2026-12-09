@@ -14,11 +14,8 @@ import {
   IconUser,
 } from "@tabler/icons-react";
 import { useAuthStore, selectUser } from "@/stores/useAuthStore";
-import {
-  useUIStore,
-  selectTheme,
-  selectMobileMenuOpen,
-} from "@/stores/useUIStore";
+import { useUIStore, selectTheme } from "@/stores/useUIStore";
+import { useRouteQuery } from "@/hooks/useRouteQueryParam";
 import { useLogoutMutation } from "@/hooks/useAuthQueries";
 import { usePrefetchDashboard } from "@/hooks/useDashboardQueries";
 import { usePrefetchTemplates } from "@/hooks/useTemplateQueries";
@@ -48,10 +45,11 @@ export default function SiteHeader() {
   const user = useAuthStore(selectUser);
   const theme = useUIStore(selectTheme);
   const toggleTheme = useUIStore((s) => s.toggleTheme);
-  const mobileMenuOpen = useUIStore(selectMobileMenuOpen);
-  const setMobileMenuOpen = useUIStore((s) => s.setMobileMenuOpen);
-  const closeMobileMenu = useUIStore((s) => s.closeMobileMenu);
-  const setDocsSearchOpen = useUIStore((s) => s.setDocsSearchOpen);
+  const { getParam, setParams } = useRouteQuery();
+  const mobileMenuOpen = getParam("menu") === "open";
+  const setMobileMenuOpen = (open) =>
+    setParams({ menu: open ? "open" : null }, { replace: !open });
+  const closeMobileMenu = () => setParams({ menu: null }, { replace: true });
 
   const logoutMutation = useLogoutMutation();
   const prefetchDashboard = usePrefetchDashboard();
@@ -69,9 +67,8 @@ export default function SiteHeader() {
   };
 
   const handleMobileLogout = async () => {
-    closeMobileMenu();
     await logoutMutation.mutateAsync();
-    navigate("/");
+    navigate("/", { replace: true });
   };
 
   const navItems = user
@@ -126,7 +123,7 @@ export default function SiteHeader() {
                 variant="outline"
                 size="sm"
                 className="hidden sm:inline-flex gap-2 text-muted-foreground"
-                onClick={() => setDocsSearchOpen(true)}
+                onClick={() => setParams({ search: "open" })}
               >
                 <IconSearch className="size-3.5" />
                 <span>Search docs</span>
@@ -213,17 +210,17 @@ export default function SiteHeader() {
                           { name: "App Credentials", href: "/app-credentials", icon: IconLock },
                           { name: "Profile", href: "/profile", icon: IconUser },
                         ]
-                      : [
-                          { name: "API Keys", href: "/apikeys", icon: IconKey },
-                          { name: "App Credentials", href: "/app-credentials", icon: IconLock },
-                        ]),
+                      : []),
                   ].map((link) => (
                     <Link
                       key={link.href}
                       to={link.href}
-                      onClick={() => {
+                      onClick={(e) => {
                         handlePrefetch(link.prefetch);
-                        closeMobileMenu();
+                        if (location.pathname === link.href) {
+                          e.preventDefault();
+                          closeMobileMenu();
+                        }
                       }}
                       className={[
                         "flex justify-between items-center py-3.5 text-base no-underline border-b border-border last:border-0 transition-colors",
@@ -269,12 +266,28 @@ export default function SiteHeader() {
                   ) : (
                     <div className="grid grid-cols-2 gap-2">
                       <Button asChild variant="outline" className="w-full">
-                        <Link to="/login" onClick={closeMobileMenu}>
+                        <Link
+                          to="/login"
+                          onClick={(e) => {
+                            if (location.pathname === "/login") {
+                              e.preventDefault();
+                              closeMobileMenu();
+                            }
+                          }}
+                        >
                           Sign in
                         </Link>
                       </Button>
                       <Button asChild className="w-full">
-                        <Link to="/register" onClick={closeMobileMenu}>
+                        <Link
+                          to="/register"
+                          onClick={(e) => {
+                            if (location.pathname === "/register") {
+                              e.preventDefault();
+                              closeMobileMenu();
+                            }
+                          }}
+                        >
                           Create account
                         </Link>
                       </Button>

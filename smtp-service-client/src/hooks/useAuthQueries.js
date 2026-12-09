@@ -20,7 +20,11 @@ export function useSessionQuery() {
 
   useEffect(() => {
     if (query.isSuccess) {
-      setUser(query.data);
+      if (query.data) {
+        setUser(query.data);
+      } else {
+        clearUser();
+      }
     } else if (query.isError) {
       clearUser();
     }
@@ -35,12 +39,21 @@ export function useLoginMutation() {
 
   return useMutation({
     mutationFn: ({ email, password }) => authEndpoints.login({ email, password }),
-    onSuccess: async () => {
-      const profile = await qc.fetchQuery({
-        queryKey: queryKeys.auth.me(),
-        queryFn: authEndpoints.getMe,
-      });
+    onSuccess: async (data) => {
+      let profile = data?.user && data.user._id ? data.user : null;
+      if (!profile) {
+        profile = await qc.fetchQuery({
+          queryKey: queryKeys.auth.me(),
+          queryFn: authEndpoints.getMe,
+          staleTime: 0,
+        });
+      } else {
+        qc.setQueryData(queryKeys.auth.me(), profile);
+      }
       setUser(profile);
+      await qc.resetQueries({
+        predicate: (q) => q.queryKey[0] !== "auth",
+      });
       toast.success("Signed in");
     },
   });
@@ -59,9 +72,13 @@ export function useLogoutMutation() {
 
   return useMutation({
     mutationFn: authEndpoints.logout,
-    onSuccess: () => {
+    onSuccess: async () => {
       clearUser();
-      qc.clear();
+      await qc.cancelQueries();
+      qc.setQueryData(queryKeys.auth.me(), null);
+      qc.removeQueries({
+        predicate: (q) => q.queryKey[0] !== "auth",
+      });
       toast.success("Signed out");
     },
   });

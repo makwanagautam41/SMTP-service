@@ -13,9 +13,10 @@ const ProtectedRoute = () => {
   }
 
   if (!user) {
+    const target = `${location.pathname}${location.search}`;
     return (
       <Navigate
-        to={`/login?redirect=${encodeURIComponent(location.pathname)}`}
+        to={`/login?redirect=${encodeURIComponent(target)}`}
         replace
       />
     );
