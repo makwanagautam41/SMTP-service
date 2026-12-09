@@ -24,6 +24,7 @@
 - Fixed first-login data hydration and post-logout protected sidebar leaks (`Cache-Control: no-store` on `/users/me`, `private, no-cache, must-revalidate` + `Vary: Cookie` on private ETag endpoints, full sanitized `user` returned on `/users/login`, `resetQueries`/`setQueryData` lifecycle in `useAuthQueries`, and empty signed-out branch in mobile Sheet).
 - Converted modals, drawers, sidebar mobile menu, tabs, filters, pagination, and Docs section states across the entire app to URL route/search params via `useRouteQuery` (`src/hooks/useRouteQueryParam.js`).
 - Added global API-key filtering across all Dashboard records and `$facet` aggregations (`?apiKey=<id>` / backend `apiKeyId` with ownership verification and `availableApiKeys` list).
-- Verified backend syntax across both servers, frontend ESLint (0 errors), production Vite build, and end-to-end multi-user API + database flows (`ALL E2E FLOWS PASSED SUCCESSFULLY`).
+- Fixed production CORS & Vercel serverless crashes (`FUNCTION_INVOCATION_FAILED`) by exporting the Express app (`export default app`), restoring `smtp-user-server/vercel.json`, enabling `trust proxy`, caching MongoDB connections lazily without `process.exit(1)` in serverless mode, skipping `OPTIONS` preflight in rate limiters, supporting Vercel preview/production origins (`https://smtplite.vercel.app`, `smtplite-*.vercel.app`, `CORS_ORIGIN`), and harmonizing HTTPS cross-site cookie flags for login/logout.
+- Verified backend syntax across both servers, Vercel serverless preflight/CORS handling, frontend ESLint (0 errors), production Vite build, and end-to-end multi-user API + database flows (`ALL E2E FLOWS PASSED SUCCESSFULLY`).
 
 ## Remaining

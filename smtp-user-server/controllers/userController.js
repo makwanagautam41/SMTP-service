@@ -32,8 +32,21 @@ const formatUserResponse = (userDoc) => {
   return obj;
 };
 
+const getCookieOptions = (req) => {
+  const isCrossSiteHttps =
+    process.env.NODE_ENV === "production" ||
+    Boolean(process.env.VERCEL) ||
+    req?.secure ||
+    req?.headers?.["x-forwarded-proto"] === "https";
+  return {
+    httpOnly: true,
+    secure: isCrossSiteHttps,
+    sameSite: isCrossSiteHttps ? "none" : "lax",
+  };
+};
+
 // Helper: Send token in cookie
-const sendTokenResponse = (user, res) => {
+const sendTokenResponse = (user, res, req) => {
   try {
     if (!process.env.JWT_SECRET) {
       throw new Error("JWT_SECRET is not defined in .env");
@@ -44,9 +57,7 @@ const sendTokenResponse = (user, res) => {
     });
 
     res.cookie("token", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+      ...getCookieOptions(req),
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
@@ -212,7 +223,7 @@ export const loginUser = async (req, res) => {
         .json({ message: "Please verify your email first" });
     }
 
-    return sendTokenResponse(user, res);
+    return sendTokenResponse(user, res, req);
   } catch (err) {
     console.error("Login Error:", err);
     return res.status(500).json({ message: "Server error: " + err.message });
@@ -478,11 +489,7 @@ export const verifyEmailChangeOtp = async (req, res) => {
 
 // LOGOUT USER
 export const logoutUser = (req, res) => {
-  res.clearCookie("token", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-  });
+  res.clearCookie("token", getCookieOptions(req));
 
   return res.status(200).json({ message: "Logged out successfully" });
 };
