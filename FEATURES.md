@@ -19,16 +19,17 @@
 - Built multi-credential App Credentials page (`src/pages/AppCredentials.jsx`) using TanStack Query, shared `DropdownMenu`, create/edit `Dialog`, `ConfirmAlertDialog`, and loading/empty/error states.
 - Rebuilt API Keys page (`src/pages/ApiKeys.jsx`) with App Credential selection on create/edit, bound sender email display, fixed `active` badge, shared `DropdownMenu`, `Dialog`, and `ConfirmAlertDialog`.
 - Updated Templates (`src/pages/EmailTemplate.jsx`) and Template Builder (`src/pages/EmailTemplateBuilder.jsx`): true server-side `Pagination` (`keepPreviousData`), ownership-aware `DropdownMenu` (owner sees `Delete` with `ConfirmAlertDialog`; non-owners see `Save to My Templates` with duplicate guard & optimistic update), debounced search, and Tabler icons.
+- Redesigned Dashboard (`src/pages/Dashboard.jsx`, `src/components/dashboard/DashboardCustomizer.jsx`) for both desktop and mobile with comprehensive analytics (KPIs, time-series, status ratio, API key/credential/template breakdowns, activity feed, responsive logs table/cards, detail `Dialog`), and backend-persisted customizable widget order/visibility/layout.
 
 ## Remaining
 
 ### Foundations & Tooling
-- [ ] Replace `lucide-react` and `react-icons` with `@tabler/icons-react` across remaining pages (and remove old icon packages)
+- [ ] Replace `lucide-react` and `react-icons` with `@tabler/icons-react` across remaining pages (`Login`, `Register`, `ForgotPassword`, `ResetPassword`, `VerifyAccount`, `NotFound`) and remove old icon packages
 - [ ] Remove all emojis, colored icons, and brand/WhatsApp-style graphics across remaining pages
-- [ ] Remove legacy React Contexts (`src/context/`) once remaining pages migrate to TanStack Query hooks
+- [ ] Remove legacy React Contexts (`src/context/`) once auth pages migrate to TanStack Query hooks
 
 ### Frontend Pages
-- [ ] Dashboard (`/dashboard`): responsive desktop & mobile layouts, comprehensive analytics widgets, delivery log `Dialog`, user-customizable widget visibility/order/layout persisted to backend
+- [ ] Auth pages (`Login`, `Register`, `ForgotPassword`, `ResetPassword`, `VerifyAccount`, `NotFound`): Tabler icons, production copy, loading/error/progress states
 - [ ] Auth pages (`Login`, `Register`, `ForgotPassword`, `ResetPassword`, `VerifyAccount`, `NotFound`): Tabler icons, production copy, loading/error/progress states
 
 ### Verification

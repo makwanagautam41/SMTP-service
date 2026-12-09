@@ -1,222 +1,276 @@
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   BarChart,
   Bar,
   XAxis,
   YAxis,
-  Tooltip,
+  Tooltip as RechartsTooltip,
   ResponsiveContainer,
   PieChart,
   Pie,
   Cell,
 } from "recharts";
 import {
-  Activity,
-  AlertCircle,
-  ArrowUpRight,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  Clock3,
-  Filter,
-  RefreshCw,
-  Send,
-  X,
-  XCircle,
-} from "lucide-react";
-import { useAuth } from "../context/AuthContext";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+  IconActivity,
+  IconCheck,
+  IconClock,
+  IconKey,
+  IconLoader2,
+  IconLock,
+  IconMail,
+  IconRefresh,
+  IconSearch,
+  IconSend,
+  IconTemplate,
+  IconX,
+} from "@tabler/icons-react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import PageHeader from "@/components/site/page-header";
+import DashboardCustomizer from "@/components/dashboard/DashboardCustomizer";
+import { EmptyState, ErrorState } from "@/components/shared/StateViews";
+import { useDashboardQuery } from "@/hooks/useDashboardQueries";
+import { useDashboardPrefsStore } from "@/stores/useDashboardPrefsStore";
 
-const DashboardSkeleton = () => (
-  <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8 py-8 space-y-6 animate-pulse" aria-label="Loading dashboard">
-    <div className="h-28 rounded-lg border border-border bg-card p-6" />
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-      {[1, 2, 3, 4].map((item) => (
-        <div key={item} className="h-28 rounded-lg border border-border bg-card p-4" />
-      ))}
+function DashboardSkeleton() {
+  return (
+    <div
+      className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6"
+      aria-label="Loading dashboard"
+    >
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {[1, 2, 3, 4].map((i) => (
+          <Card key={i} className="p-4 space-y-3">
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="h-8 w-24" />
+          </Card>
+        ))}
+      </div>
+      <div className="grid lg:grid-cols-5 gap-6">
+        <Skeleton className="h-72 lg:col-span-3 rounded-xl" />
+        <Skeleton className="h-72 lg:col-span-2 rounded-xl" />
+      </div>
+      <Skeleton className="h-80 rounded-xl" />
     </div>
-    <div className="grid lg:grid-cols-5 gap-6">
-      <div className="h-72 lg:col-span-3 rounded-lg border border-border bg-card" />
-      <div className="h-72 lg:col-span-2 rounded-lg border border-border bg-card" />
-    </div>
-    <div className="h-96 rounded-lg border border-border bg-card" />
-  </div>
-);
+  );
+}
 
-const Dashboard = () => {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [currentPage, setCurrentPage] = useState(1);
+function StatusBadge({ status }) {
+  if (status === "sent") {
+    return (
+      <Badge variant="outline" className="gap-1 font-mono text-[11px]">
+        <IconCheck className="size-3" />
+        Sent
+      </Badge>
+    );
+  }
+  if (status === "failed") {
+    return (
+      <Badge variant="destructive" className="gap-1 font-mono text-[11px]">
+        <IconX className="size-3" />
+        Failed
+      </Badge>
+    );
+  }
+  return (
+    <Badge variant="secondary" className="gap-1 font-mono text-[11px]">
+      <IconClock className="size-3" />
+      {status === "sending" ? "Sending" : "Pending"}
+    </Badge>
+  );
+}
+
+export default function Dashboard() {
+  const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState("all");
-  const [refreshing, setRefreshing] = useState(false);
-  const [lastUpdated, setLastUpdated] = useState(null);
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedEmail, setSelectedEmail] = useState(null);
-  const { getDashboardData } = useAuth();
 
-  const fetchData = async (showRefreshIndicator = false) => {
-    if (showRefreshIndicator) setRefreshing(true);
-    else setLoading(true);
-    try {
-      const result = await getDashboardData(currentPage, statusFilter);
-      if (result) {
-        setData(result);
-        setLastUpdated(new Date());
-      }
-    } catch (error) {
-      console.error("Dashboard Fetch Error:", error);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
+  const range = useDashboardPrefsStore((s) => s.range);
+  const setRange = useDashboardPrefsStore((s) => s.setRange);
+  const layout = useDashboardPrefsStore((s) => s.layout);
+  const widgets = useDashboardPrefsStore((s) => s.widgets);
 
   useEffect(() => {
-    fetchData();
-  }, [currentPage, statusFilter]);
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
-  if (loading && !data) {
+  const { data, isLoading, isError, error, refetch, isFetching } = useDashboardQuery({
+    page,
+    limit: 10,
+    status: statusFilter,
+    range,
+    search: debouncedSearch,
+  });
+
+  if (isLoading && !data) {
     return (
       <main className="min-h-screen bg-background">
+        <PageHeader
+          eyebrow="Command Center"
+          title="Delivery Dashboard"
+          description="Monitor queue health, credential throughput, API key usage, and real-time delivery outcomes."
+        />
         <DashboardSkeleton />
       </main>
     );
   }
 
-  if (!data) {
+  if (isError && !data) {
     return (
-      <main className="min-h-[calc(100vh-4rem)] flex items-center justify-center px-4 bg-background">
-        <Card className="max-w-md p-8 text-center">
-          <AlertCircle className="mx-auto mb-3 text-destructive" size={36} />
-          <h1 className="font-semibold text-lg text-foreground">Dashboard unavailable</h1>
-          <p className="text-sm mt-2 text-muted-foreground">We could not load your delivery data.</p>
-          <Button onClick={() => fetchData(true)} className="mt-5" size="sm">
-            Try again
-          </Button>
-        </Card>
+      <main className="min-h-screen bg-background px-4 py-12">
+        <div className="mx-auto max-w-md">
+          <ErrorState
+            title="Dashboard unavailable"
+            description={error?.message || "We could not load your delivery metrics."}
+            onRetry={refetch}
+            retrying={isFetching}
+          />
+        </div>
       </main>
     );
   }
 
-  const { summary = {}, recentEmails = [], pagination } = data;
-  const stats = [
-    { label: "Total sent", value: summary.totalEmails || 0, icon: Send, badge: "neutral" },
-    { label: "Delivered", value: summary.sentEmails || 0, icon: CheckCircle2, badge: "success" },
-    { label: "Needs attention", value: summary.failedEmails || 0, icon: XCircle, badge: "destructive" },
-    { label: "In queue", value: summary.pendingEmails || 0, icon: Clock3, badge: "warning" },
-  ];
-
-  const chartData = [
-    { name: "Delivered", value: summary.sentEmails || 0 },
-    { name: "Failed", value: summary.failedEmails || 0 },
-    { name: "Queued", value: summary.pendingEmails || 0 },
-  ];
+  const {
+    summary = {},
+    timeSeries = [],
+    apiKeyUsage = [],
+    credentialUsage = [],
+    templateUsage = [],
+    recentActivity = [],
+    recentEmails = [],
+    pagination = { page: 1, totalPages: 1, totalFiltered: 0 },
+  } = data || {};
 
   const pieData = [
-    { name: "Delivered", value: summary.sentEmails || 0, color: "var(--foreground)" },
+    { name: "Sent", value: summary.sentEmails || 0, color: "var(--foreground)" },
     { name: "Failed", value: summary.failedEmails || 0, color: "var(--destructive)" },
     { name: "Queued", value: summary.pendingEmails || 0, color: "var(--muted-foreground)" },
   ];
 
-  const renderStatusBadge = (status) => {
-    switch (status) {
-      case "sent":
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-mono font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-            <CheckCircle2 size={12} /> Delivered
-          </span>
-        );
-      case "failed":
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-mono font-medium bg-destructive/10 text-destructive border border-destructive/20">
-            <XCircle size={12} /> Failed
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-mono font-medium bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
-            <Clock3 size={12} /> Queued
-          </span>
-        );
-    }
-  };
+  const isCompact = layout === "compact";
 
-  return (
-    <main className="min-h-screen bg-background text-foreground">
-      <PageHeader
-        eyebrow="Delivery command center"
-        title="Email performance, at a glance."
-        description="A clear view of your queue, delivery health, and the latest messages moving through SMTPLite."
-      />
-
-      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        {/* Controls row */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="text-xs text-muted-foreground font-mono">
-            {lastUpdated ? `Last synchronized at ${lastUpdated.toLocaleTimeString()}` : "Live data"}
-          </div>
-          <Button
-            onClick={() => fetchData(true)}
-            disabled={refreshing}
-            variant="outline"
-            size="sm"
-            className="gap-2"
+  const renderWidget = (widgetId) => {
+    switch (widgetId) {
+      case "kpis":
+        return (
+          <section
+            key="kpis"
+            aria-label="Key metrics"
+            className={`grid gap-3 sm:gap-4 ${
+              isCompact ? "grid-cols-2 md:grid-cols-4" : "grid-cols-2 lg:grid-cols-4"
+            }`}
           >
-            <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
-            {refreshing ? "Refreshing…" : "Refresh"}
-          </Button>
-        </div>
+            {[
+              {
+                label: "Total Dispatched",
+                value: (summary.totalEmails || 0).toLocaleString(),
+                sub: `Avg ${summary.avgAttempts ?? 0} attempts`,
+                icon: IconSend,
+              },
+              {
+                label: "Success Rate",
+                value: `${summary.successRate ?? 0}%`,
+                sub: `${(summary.sentEmails || 0).toLocaleString()} delivered`,
+                icon: IconCheck,
+              },
+              {
+                label: "Failed / Attention",
+                value: (summary.failedEmails || 0).toLocaleString(),
+                sub: `${summary.failureRate ?? 0}% failure rate`,
+                icon: IconX,
+              },
+              {
+                label: "Active Workspace",
+                value: `${summary.activeApiKeys || 0}/${summary.totalApiKeys || 0}`,
+                sub: `${summary.totalCredentials || 0} credentials · ${summary.totalTemplates || 0} templates`,
+                icon: IconKey,
+              },
+            ].map(({ label, value, sub, icon: Icon }) => (
+              <Card key={label} className="shadow-xs">
+                <CardContent className="pt-5 space-y-2">
+                  <div className="flex items-center justify-between text-muted-foreground">
+                    <span className="font-mono text-[10px] uppercase tracking-wider truncate">
+                      {label}
+                    </span>
+                    <Icon className="size-4 shrink-0" />
+                  </div>
+                  <p className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground tabular-nums">
+                    {value}
+                  </p>
+                  <p className="text-[11px] font-mono text-muted-foreground truncate">{sub}</p>
+                </CardContent>
+              </Card>
+            ))}
+          </section>
+        );
 
-        {/* 4 Stats Cards */}
-        <section className="grid grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Email summary">
-          {stats.map(({ label, value, icon: Icon }) => (
-            <Card key={label} className="hover:border-foreground/20 transition-colors shadow-xs">
-              <CardContent className="pt-5">
-                <div className="flex items-center justify-between text-muted-foreground">
-                  <span className="w-8 h-8 rounded-md bg-muted border border-border flex items-center justify-center text-foreground">
-                    <Icon size={16} />
-                  </span>
-                  <ArrowUpRight size={14} />
+      case "volumeChart":
+        return (
+          <Card key="volumeChart" className="min-w-0 shadow-xs">
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <CardTitle className="text-base font-semibold">Usage Over Time</CardTitle>
+                  <CardDescription>Daily sent vs failed messages ({range})</CardDescription>
                 </div>
-                <p className="font-mono text-xs text-muted-foreground uppercase tracking-wider mt-4">
-                  {label}
-                </p>
-                <p className="text-2xl md:text-3xl font-semibold tracking-tight text-foreground tabular-nums mt-1">
-                  {value.toLocaleString()}
-                </p>
-              </CardContent>
-            </Card>
-          ))}
-        </section>
-
-        {/* Charts Grid */}
-        <div className="grid lg:grid-cols-5 gap-6">
-          <Card className="lg:col-span-3 min-w-0 shadow-xs">
-            <CardHeader>
-              <CardTitle className="text-base font-semibold">Delivery Volume</CardTitle>
-              <CardDescription>Breakdown by delivery status</CardDescription>
+                <Badge variant="outline" className="font-mono text-[10px] uppercase">
+                  {range}
+                </Badge>
+              </div>
             </CardHeader>
             <CardContent>
               <div className="h-60 w-full min-w-0">
                 <ResponsiveContainer width="100%" height={240} minWidth={0}>
-                  <BarChart data={chartData}>
+                  <BarChart data={timeSeries}>
                     <XAxis
-                      dataKey="name"
+                      dataKey="label"
                       stroke="var(--muted-foreground)"
                       fontSize={11}
                       tickLine={false}
                       axisLine={false}
+                      minTickGap={20}
                     />
                     <YAxis
                       stroke="var(--muted-foreground)"
                       fontSize={11}
                       tickLine={false}
                       axisLine={false}
+                      allowDecimals={false}
                     />
-                    <Tooltip
+                    <RechartsTooltip
                       contentStyle={{
                         backgroundColor: "var(--card)",
                         borderColor: "var(--border)",
@@ -224,21 +278,25 @@ const Dashboard = () => {
                         fontSize: "12px",
                       }}
                     />
-                    <Bar dataKey="value" fill="var(--foreground)" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="sent" name="Sent" stackId="a" fill="var(--foreground)" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="failed" name="Failed" stackId="a" fill="var(--destructive)" radius={[3, 3, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </CardContent>
           </Card>
+        );
 
-          <Card className="lg:col-span-2 min-w-0 shadow-xs">
-            <CardHeader>
+      case "statusBreakdown":
+        return (
+          <Card key="statusBreakdown" className="min-w-0 shadow-xs">
+            <CardHeader className="pb-2">
               <CardTitle className="text-base font-semibold">Status Ratio</CardTitle>
-              <CardDescription>Proportion of delivered vs pending vs failed</CardDescription>
+              <CardDescription>Overall delivery outcome distribution</CardDescription>
             </CardHeader>
-            <CardContent>
-              <div className="h-60 w-full min-w-0 flex items-center justify-center">
-                <ResponsiveContainer width="100%" height={240} minWidth={0}>
+            <CardContent className="space-y-3">
+              <div className="h-48 w-full min-w-0 flex items-center justify-center">
+                <ResponsiveContainer width="100%" height={192} minWidth={0}>
                   <PieChart>
                     <Pie
                       data={pieData}
@@ -246,16 +304,16 @@ const Dashboard = () => {
                       nameKey="name"
                       cx="50%"
                       cy="50%"
-                      innerRadius={50}
-                      outerRadius={75}
+                      innerRadius={45}
+                      outerRadius={68}
                       stroke="var(--card)"
                       strokeWidth={2}
                     >
-                      {pieData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
+                      {pieData.map((entry, idx) => (
+                        <Cell key={idx} fill={entry.color} />
                       ))}
                     </Pie>
-                    <Tooltip
+                    <RechartsTooltip
                       contentStyle={{
                         backgroundColor: "var(--card)",
                         borderColor: "var(--border)",
@@ -266,168 +324,555 @@ const Dashboard = () => {
                   </PieChart>
                 </ResponsiveContainer>
               </div>
+              <div className="grid grid-cols-3 gap-2 text-center border-t border-border pt-3">
+                <div>
+                  <p className="font-mono text-[10px] text-muted-foreground uppercase">Sent</p>
+                  <p className="text-sm font-semibold tabular-nums">{summary.sentEmails || 0}</p>
+                </div>
+                <div>
+                  <p className="font-mono text-[10px] text-muted-foreground uppercase">Queued</p>
+                  <p className="text-sm font-semibold tabular-nums">{summary.pendingEmails || 0}</p>
+                </div>
+                <div>
+                  <p className="font-mono text-[10px] text-muted-foreground uppercase">Failed</p>
+                  <p className="text-sm font-semibold text-destructive tabular-nums">
+                    {summary.failedEmails || 0}
+                  </p>
+                </div>
+              </div>
             </CardContent>
           </Card>
-        </div>
+        );
 
-        {/* Email Logs Table */}
-        <Card className="shadow-xs overflow-hidden">
-          <CardHeader className="border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <CardTitle className="text-base font-semibold">Message Logs</CardTitle>
-              <CardDescription>Recent transactional emails sent through your account</CardDescription>
-            </div>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-xs text-muted-foreground mr-1 flex items-center gap-1 font-mono">
-                <Filter size={12} /> Filter:
-              </span>
-              {["all", "sent", "failed", "pending"].map((status) => (
-                <Button
-                  key={status}
-                  variant={statusFilter === status ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => {
-                    setStatusFilter(status);
-                    setCurrentPage(1);
-                  }}
-                  className="h-7 px-2.5 text-xs capitalize"
-                >
-                  {status}
-                </Button>
-              ))}
-            </div>
-          </CardHeader>
-          <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-muted/50 border-b border-border text-muted-foreground font-mono uppercase tracking-wider">
-                  <tr>
-                    <th className="px-4 py-3">Subject</th>
-                    <th className="px-4 py-3">Recipient</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Queued At</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {recentEmails.length === 0 ? (
-                    <tr>
-                      <td colSpan={4} className="px-4 py-12 text-center text-muted-foreground">
-                        No messages found for this filter.
-                      </td>
-                    </tr>
-                  ) : (
-                    recentEmails.map((email) => (
-                      <tr
-                        key={email._id}
-                        onClick={() => setSelectedEmail(email)}
-                        className="hover:bg-muted/50 transition-colors cursor-pointer"
-                      >
-                        <td className="px-4 py-3 font-medium text-foreground max-w-[240px] truncate">
-                          {email.subject || "(No subject)"}
-                        </td>
-                        <td className="px-4 py-3 text-muted-foreground max-w-[200px] truncate font-mono">
-                          {email.to}
-                        </td>
-                        <td className="px-4 py-3">{renderStatusBadge(email.status)}</td>
-                        <td className="px-4 py-3 text-muted-foreground font-mono">
-                          {new Date(email.createdAt).toLocaleString()}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+      case "apiKeyBreakdown":
+        return (
+          <Card key="apiKeyBreakdown" className="min-w-0 shadow-xs">
+            <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-base font-semibold">API Key Breakdown</CardTitle>
+                <CardDescription>Send count and bound credential per key</CardDescription>
+              </div>
+              <Button asChild variant="ghost" size="xs">
+                <Link to="/apikeys">Manage</Link>
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {apiKeyUsage.length === 0 ? (
+                <p className="text-xs text-muted-foreground py-6 text-center">
+                  No API keys created yet.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {apiKeyUsage.map((keyItem) => (
+                    <div
+                      key={keyItem._id}
+                      className="rounded-lg border border-border bg-muted/30 p-3 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <IconKey className="size-3.5 text-muted-foreground shrink-0" />
+                          <span className="text-xs font-semibold text-foreground truncate">
+                            {keyItem.name || "Untitled key"}
+                          </span>
+                          <Badge
+                            variant={keyItem.active ? "outline" : "secondary"}
+                            className="text-[10px] font-mono"
+                          >
+                            {keyItem.active ? "Active" : "Inactive"}
+                          </Badge>
+                        </div>
+                        <p className="text-[11px] font-mono text-muted-foreground truncate mt-1">
+                          {keyItem.appCredential?.appUserEmail || "Default sender"}
+                        </p>
+                      </div>
+                      <div className="text-right font-mono shrink-0">
+                        <p className="text-sm font-semibold tabular-nums">
+                          {keyItem.usageCount || 0}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground">
+                          {keyItem.sentCount || 0} sent · {keyItem.failedCount || 0} fail
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        );
 
-            {pagination && pagination.totalPages > 1 && (
-              <div className="p-3 border-t border-border flex items-center justify-between text-xs text-muted-foreground">
-                <span className="font-mono">
-                  Page {pagination.page} of {pagination.totalPages} ({pagination.totalFiltered} messages)
-                </span>
-                <div className="flex items-center gap-1">
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    disabled={currentPage === 1}
-                    className="h-7 w-7"
-                  >
-                    <ChevronLeft size={14} />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => setCurrentPage((p) => Math.min(pagination.totalPages, p + 1))}
-                    disabled={currentPage === pagination.totalPages}
-                    className="h-7 w-7"
-                  >
-                    <ChevronRight size={14} />
-                  </Button>
+      case "credentialBreakdown":
+        return (
+          <Card key="credentialBreakdown" className="min-w-0 shadow-xs">
+            <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-base font-semibold">Credential Breakdown</CardTitle>
+                <CardDescription>Volume routed through each SMTP identity</CardDescription>
+              </div>
+              <Button asChild variant="ghost" size="xs">
+                <Link to="/app-credentials">Manage</Link>
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {credentialUsage.length === 0 ? (
+                <p className="text-xs text-muted-foreground py-6 text-center">
+                  No App Credentials configured yet.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {credentialUsage.map((cred) => (
+                    <div
+                      key={cred._id}
+                      className="rounded-lg border border-border bg-muted/30 p-3 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <IconLock className="size-3.5 text-muted-foreground shrink-0" />
+                          <span className="text-xs font-semibold text-foreground truncate">
+                            {cred.appName}
+                          </span>
+                          <Badge variant="outline" className="text-[10px] font-mono">
+                            {cred.keyCount} key{cred.keyCount === 1 ? "" : "s"}
+                          </Badge>
+                        </div>
+                        <p className="text-[11px] font-mono text-muted-foreground truncate mt-1">
+                          {cred.appUserEmail}
+                        </p>
+                      </div>
+                      <div className="text-right font-mono shrink-0">
+                        <p className="text-sm font-semibold tabular-nums">{cred.total || 0}</p>
+                        <p className="text-[10px] text-muted-foreground">
+                          {cred.sent || 0} sent · {cred.failed || 0} fail
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        );
+
+      case "templateBreakdown":
+        return (
+          <Card key="templateBreakdown" className="min-w-0 shadow-xs">
+            <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-base font-semibold">Template Usage</CardTitle>
+                <CardDescription>Top templates invoked via templateId</CardDescription>
+              </div>
+              <Button asChild variant="ghost" size="xs">
+                <Link to="/email-template">Library</Link>
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {templateUsage.length === 0 ? (
+                <p className="text-xs text-muted-foreground py-6 text-center">
+                  No template-based sends recorded yet.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {templateUsage.map((tpl) => (
+                    <div
+                      key={tpl.templateId}
+                      className="rounded-lg border border-border bg-muted/30 p-3 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <IconTemplate className="size-3.5 text-muted-foreground shrink-0" />
+                          <span className="text-xs font-semibold text-foreground truncate">
+                            {tpl.subject}
+                          </span>
+                        </div>
+                        <p className="text-[11px] font-mono text-muted-foreground truncate mt-1">
+                          {tpl.templateId}
+                        </p>
+                      </div>
+                      <div className="text-right font-mono shrink-0">
+                        <p className="text-sm font-semibold tabular-nums">{tpl.total}</p>
+                        <p className="text-[10px] text-muted-foreground">
+                          {tpl.sent} sent · {tpl.failed} fail
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        );
+
+      case "recentActivity":
+        return (
+          <Card key="recentActivity" className="min-w-0 shadow-xs">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base font-semibold flex items-center gap-2">
+                <IconActivity className="size-4 text-muted-foreground" />
+                Recent Activity
+              </CardTitle>
+              <CardDescription>Latest delivery events across your queue</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {recentActivity.length === 0 ? (
+                <p className="text-xs text-muted-foreground py-6 text-center">
+                  No delivery activity yet.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {recentActivity.map((item) => (
+                    <button
+                      key={item._id}
+                      type="button"
+                      onClick={() => setSelectedEmail(item)}
+                      className="w-full text-left rounded-lg border border-border bg-muted/20 hover:bg-muted/50 p-3 transition-colors cursor-pointer flex items-start justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-xs font-semibold text-foreground truncate">
+                          {item.subject || "(No subject)"}
+                        </p>
+                        <p className="text-[11px] font-mono text-muted-foreground truncate">
+                          To: {item.to}
+                        </p>
+                        {item.lastError && (
+                          <p className="text-[11px] text-destructive line-clamp-1">
+                            {item.lastError}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <StatusBadge status={item.status} />
+                        <span className="text-[10px] font-mono text-muted-foreground">
+                          {new Date(item.updatedAt || item.createdAt).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        );
+
+      case "deliveryLogs":
+        return (
+          <Card key="deliveryLogs" className="min-w-0 shadow-xs overflow-hidden">
+            <CardHeader className="border-b border-border space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <CardTitle className="text-base font-semibold">Message Logs</CardTitle>
+                  <CardDescription>
+                    Click any delivery record to inspect headers and event history
+                  </CardDescription>
+                </div>
+
+                <div className="relative w-full sm:w-64">
+                  <IconSearch className="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Input
+                    type="search"
+                    placeholder="Filter recipient, sender, subject..."
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    className="pl-9 h-8 text-xs"
+                  />
                 </div>
               </div>
-            )}
-          </CardContent>
-        </Card>
+
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {["all", "sent", "failed", "pending"].map((status) => (
+                  <Button
+                    key={status}
+                    variant={statusFilter === status ? "default" : "outline"}
+                    size="xs"
+                    onClick={() => {
+                      setStatusFilter(status);
+                      setPage(1);
+                    }}
+                    className="capitalize"
+                  >
+                    {status}
+                  </Button>
+                ))}
+              </div>
+            </CardHeader>
+
+            <CardContent className="p-0">
+              {recentEmails.length === 0 ? (
+                <div className="p-6">
+                  <EmptyState
+                    icon={IconMail}
+                    title="No messages match your filter"
+                    description="Try clearing the search query or switching status filter."
+                  />
+                </div>
+              ) : (
+                <>
+                  {/* Desktop Table */}
+                  <div className="hidden md:block">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Subject</TableHead>
+                          <TableHead>From</TableHead>
+                          <TableHead>Recipient</TableHead>
+                          <TableHead>Status</TableHead>
+                          <TableHead>Queued At</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {recentEmails.map((email) => (
+                          <TableRow
+                            key={email._id}
+                            onClick={() => setSelectedEmail(email)}
+                            className="cursor-pointer"
+                          >
+                            <TableCell className="font-medium max-w-[220px] truncate">
+                              {email.subject || "(No subject)"}
+                            </TableCell>
+                            <TableCell className="font-mono text-xs text-muted-foreground max-w-[180px] truncate">
+                              {email.from}
+                            </TableCell>
+                            <TableCell className="font-mono text-xs text-muted-foreground max-w-[180px] truncate">
+                              {email.to}
+                            </TableCell>
+                            <TableCell>
+                              <StatusBadge status={email.status} />
+                            </TableCell>
+                            <TableCell className="font-mono text-xs text-muted-foreground">
+                              {new Date(email.createdAt).toLocaleString()}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+
+                  {/* Mobile Card List (no horizontal table squish) */}
+                  <div className="md:hidden divide-y divide-border">
+                    {recentEmails.map((email) => (
+                      <button
+                        key={email._id}
+                        type="button"
+                        onClick={() => setSelectedEmail(email)}
+                        className="w-full text-left p-4 space-y-2 hover:bg-muted/40 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm font-semibold text-foreground line-clamp-1">
+                            {email.subject || "(No subject)"}
+                          </p>
+                          <StatusBadge status={email.status} />
+                        </div>
+                        <p className="text-xs font-mono text-muted-foreground truncate">
+                          To: {email.to}
+                        </p>
+                        <div className="flex items-center justify-between text-[11px] font-mono text-muted-foreground">
+                          <span className="truncate max-w-[180px]">From: {email.from}</span>
+                          <span>{new Date(email.createdAt).toLocaleDateString()}</span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {pagination.totalPages > 1 && (
+                <div className="p-3 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span className="font-mono">
+                    Page {pagination.page} of {pagination.totalPages} ({pagination.totalFiltered}{" "}
+                    messages)
+                  </span>
+                  <Pagination className="w-auto mx-0">
+                    <PaginationContent>
+                      <PaginationItem>
+                        <PaginationPrevious
+                          href="#"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            if (page > 1) setPage((p) => p - 1);
+                          }}
+                          className={page <= 1 ? "pointer-events-none opacity-50" : ""}
+                        />
+                      </PaginationItem>
+                      <PaginationItem>
+                        <PaginationNext
+                          href="#"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            if (page < pagination.totalPages) setPage((p) => p + 1);
+                          }}
+                          className={
+                            page >= pagination.totalPages ? "pointer-events-none opacity-50" : ""
+                          }
+                        />
+                      </PaginationItem>
+                    </PaginationContent>
+                  </Pagination>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        );
+
+      default:
+        return null;
+    }
+  };
+
+  // Group enabled widgets dynamically into clean responsive rows honoring user order
+  const enabledWidgets = widgets.filter((w) => w.enabled);
+
+  return (
+    <main className="min-h-screen bg-background text-foreground">
+      <PageHeader
+        eyebrow="Command Center"
+        title="Delivery Dashboard"
+        description="Monitor queue throughput, delivery rates, API key activity, and per-credential performance."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Tabs value={range} onValueChange={setRange}>
+              <TabsList>
+                <TabsTrigger value="7d" className="font-mono text-xs">
+                  7d
+                </TabsTrigger>
+                <TabsTrigger value="30d" className="font-mono text-xs">
+                  30d
+                </TabsTrigger>
+                <TabsTrigger value="90d" className="font-mono text-xs">
+                  90d
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => refetch()}
+              disabled={isFetching}
+              className="gap-1.5"
+            >
+              {isFetching ? (
+                <IconLoader2 className="size-4 animate-spin" />
+              ) : (
+                <IconRefresh className="size-4" />
+              )}
+              <span className="hidden sm:inline">Refresh</span>
+            </Button>
+
+            <DashboardCustomizer />
+          </div>
+        }
+      />
+
+      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        {enabledWidgets.length === 0 ? (
+          <EmptyState
+            icon={IconActivity}
+            title="All widgets are hidden"
+            description="Open Customize above to enable metrics, charts, breakdowns, or delivery logs."
+          />
+        ) : isCompact ? (
+          <div className="space-y-4">
+            {enabledWidgets.map((w) => renderWidget(w.id))}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+            {enabledWidgets.map((w) => {
+              const isFullSpan =
+                w.id === "kpis" || w.id === "deliveryLogs" || w.id === "volumeChart";
+              return (
+                <div
+                  key={w.id}
+                  className={isFullSpan ? "lg:col-span-2 min-w-0" : "min-w-0"}
+                >
+                  {renderWidget(w.id)}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {/* Detail Dialog */}
-      {selectedEmail && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
-          onClick={() => setSelectedEmail(null)}
-        >
-          <div
-            className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-lg border border-border bg-card p-6 shadow-2xl space-y-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex justify-between items-start gap-4">
-              <div>
-                <p className="font-mono text-xs text-muted-foreground uppercase tracking-wider">
-                  Delivery record
-                </p>
-                <h2 className="text-lg font-semibold tracking-tight text-foreground mt-1">
+      {/* Email Detail Dialog */}
+      <Dialog open={Boolean(selectedEmail)} onOpenChange={(open) => !open && setSelectedEmail(null)}>
+        <DialogContent className="sm:max-w-xl max-h-[88vh] overflow-y-auto">
+          {selectedEmail && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="pr-6">
                   {selectedEmail.subject || "(No subject)"}
-                </h2>
-                <p className="font-mono text-[11px] text-muted-foreground mt-0.5 break-all">
-                  {selectedEmail._id}
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => setSelectedEmail(null)}
-                className="h-7 w-7 rounded-md"
-              >
-                <X size={15} />
-              </Button>
-            </div>
+                </DialogTitle>
+                <DialogDescription className="font-mono text-xs break-all">
+                  Message ID: {selectedEmail._id}
+                </DialogDescription>
+              </DialogHeader>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              {[
-                ["From", selectedEmail.from || "SMTPLite"],
-                ["To", selectedEmail.to],
-                ["Status", selectedEmail.status],
-                ["Attempts", selectedEmail.attempts || 0],
-                ["Queued", selectedEmail.createdAt && new Date(selectedEmail.createdAt).toLocaleString()],
-                ["Updated", selectedEmail.updatedAt && new Date(selectedEmail.updatedAt).toLocaleString()],
-              ].map(([lbl, val]) => (
-                <div key={lbl} className="p-2.5 rounded-md border border-border bg-muted/40">
-                  <p className="font-mono text-[10px] text-muted-foreground uppercase">{lbl}</p>
-                  <p className="font-medium text-foreground mt-0.5 break-words">{val}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                {[
+                  ["From", selectedEmail.from || "SMTPLite"],
+                  ["To", selectedEmail.to],
+                  ["Status", selectedEmail.status],
+                  ["Attempts", String(selectedEmail.attempts || 0)],
+                  [
+                    "Queued",
+                    selectedEmail.createdAt
+                      ? new Date(selectedEmail.createdAt).toLocaleString()
+                      : "—",
+                  ],
+                  [
+                    "Updated",
+                    selectedEmail.updatedAt
+                      ? new Date(selectedEmail.updatedAt).toLocaleString()
+                      : "—",
+                  ],
+                ].map(([label, val]) => (
+                  <div key={label} className="p-3 rounded-lg border border-border bg-muted/40">
+                    <p className="font-mono text-[10px] text-muted-foreground uppercase">
+                      {label}
+                    </p>
+                    <p className="font-medium text-foreground mt-1 break-words">{val}</p>
+                  </div>
+                ))}
+              </div>
+
+              {selectedEmail.lastError && (
+                <div className="p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-xs text-destructive">
+                  <strong>Latest error:</strong> {selectedEmail.lastError}
                 </div>
-              ))}
-            </div>
+              )}
 
-            {selectedEmail.lastError && (
-              <div className="p-3 rounded-md border border-destructive/30 bg-destructive/10 text-xs text-destructive">
-                <strong>Latest error:</strong> {selectedEmail.lastError}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+              {Array.isArray(selectedEmail.events) && selectedEmail.events.length > 0 && (
+                <div className="space-y-2">
+                  <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                    Delivery Timeline
+                  </p>
+                  <div className="space-y-1.5">
+                    {selectedEmail.events.map((evt, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-center justify-between gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-xs font-mono"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Badge variant="outline" className="text-[10px] uppercase">
+                            {evt.status}
+                          </Badge>
+                          {evt.error && (
+                            <span className="text-destructive truncate">{evt.error}</span>
+                          )}
+                        </div>
+                        <span className="text-muted-foreground shrink-0">
+                          {evt.at ? new Date(evt.at).toLocaleTimeString() : ""}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </main>
   );
-};
-
-export default Dashboard;
+}
