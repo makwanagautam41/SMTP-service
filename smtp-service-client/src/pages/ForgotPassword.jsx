@@ -1,100 +1,97 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import { motion } from "framer-motion";
-import { Mail, AlertCircle, CheckCircle2, ArrowLeft, Loader2 } from "lucide-react";
-import { forgotPassword } from "../services/authServices.js";
+import { IconAlertCircle, IconArrowLeft, IconCircleCheck, IconLoader2 } from "@tabler/icons-react";
+import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { authEndpoints } from "@/lib/endpoints";
 
-const ForgotPassword = () => {
-  const [email, setEmail]   = useState("");
-  const [step, setStep]     = useState("request"); // "request" | "success"
+export default function ForgotPassword() {
+  const [email, setEmail] = useState("");
+  const [step, setStep] = useState("request");
   const [message, setMessage] = useState("");
-  const [loading, setLoading] = useState(false);
 
-  const onSubmit = async (e) => {
+  const mutation = useMutation({
+    mutationFn: (targetEmail) => authEndpoints.forgotPassword(targetEmail),
+    onSuccess: (data) => {
+      setMessage(
+        data?.message || "If an account exists for that email, a password reset link has been sent."
+      );
+      setStep("success");
+    },
+    onError: (err) => {
+      setMessage(err.message || "Unable to send reset link");
+    },
+  });
+
+  const onSubmit = (e) => {
     e.preventDefault();
     setMessage("");
-    setLoading(true);
-    const result = await forgotPassword(email);
-    if (result.success) {
-      setMessage(result.data.message || "If an account exists, a password reset email will be sent.");
-      setStep("success");
-    } else {
-      setMessage(result.message);
-    }
-    setLoading(false);
+    mutation.mutate(email.trim().toLowerCase());
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center px-4 py-16">
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-sm"
-      >
+    <div className="min-h-[calc(100vh-3.5rem)] flex items-center justify-center px-4 py-12">
+      <div className="w-full max-w-sm space-y-6">
         <Link
           to="/login"
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors mb-8"
+          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
         >
-          <ArrowLeft size={14} /> Back to login
+          <IconArrowLeft className="size-4" /> Back to login
         </Link>
 
-        <div className="mb-8">
-          <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-3">
-            Account
+        <div>
+          <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-2">
+            Account Recovery
           </p>
-          <h1 className="text-4xl font-semibold tracking-tight text-foreground mb-2">
-            {step === "request" ? "Forgot password?" : "Check your email"}
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground mb-1.5">
+            {step === "request" ? "Reset password" : "Check your email"}
           </h1>
           <p className="text-sm text-muted-foreground">
             {step === "request"
-              ? "Enter your email and we'll send you a reset link."
-              : "We've sent a password reset link to your inbox."}
+              ? "Enter your account email and we will send a password reset link."
+              : "Follow the link in your email to choose a new password."}
           </p>
         </div>
 
         {step === "request" ? (
-          <form onSubmit={onSubmit} className="flex flex-col gap-4">
+          <form onSubmit={onSubmit} className="space-y-4">
             {message && (
-              <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive">
-                <AlertCircle size={15} className="flex-shrink-0" />
-                {message}
-              </div>
+              <Alert variant="destructive">
+                <IconAlertCircle className="size-4" />
+                <AlertDescription>{message}</AlertDescription>
+              </Alert>
             )}
-            <div className="flex flex-col gap-1.5">
+            <div className="space-y-1.5">
               <Label htmlFor="email">Email address</Label>
               <Input
                 id="email"
                 type="email"
-                placeholder="you@example.com"
+                placeholder="you@company.com"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
             </div>
-            <Button type="submit" disabled={loading} className="w-full mt-2">
-              {loading
-                ? <><Loader2 size={16} className="animate-spin" /> Sending…</>
-                : "Send reset link"}
+            <Button type="submit" disabled={mutation.isPending} className="w-full gap-1.5">
+              {mutation.isPending && <IconLoader2 className="size-4 animate-spin" />}
+              {mutation.isPending ? "Sending..." : "Send reset link"}
             </Button>
           </form>
         ) : (
-          <div className="flex flex-col gap-4">
-            <div className="flex items-start gap-2 rounded-lg border border-green-500/30 bg-green-500/10 px-3 py-2.5 text-sm text-green-600 dark:text-green-400">
-              <CheckCircle2 size={15} className="flex-shrink-0 mt-0.5" />
-              <span>{message}</span>
-            </div>
+          <div className="space-y-4">
+            <Alert>
+              <IconCircleCheck className="size-4" />
+              <AlertDescription>{message}</AlertDescription>
+            </Alert>
             <Button asChild variant="outline" className="w-full">
               <Link to="/login">Back to login</Link>
             </Button>
           </div>
         )}
-      </motion.div>
+      </div>
     </div>
   );
-};
-
-export default ForgotPassword;
+}

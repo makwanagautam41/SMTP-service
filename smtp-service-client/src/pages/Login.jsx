@@ -1,87 +1,81 @@
 import React, { useState } from "react";
-import { useAuth } from "../context/AuthContext";
 import { useNavigate, useSearchParams, Navigate, Link } from "react-router-dom";
-import { motion } from "motion/react";
-import { Mail, Sparkles, AlertCircle, ArrowRight, Loader2 } from "lucide-react";
+import { IconAlertCircle, IconArrowRight, IconLoader2, IconMail } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useAuthStore, selectUser } from "@/stores/useAuthStore";
+import { useLoginMutation } from "@/hooks/useAuthQueries";
 
-const Login = () => {
-  const { user, handleLogin } = useAuth();
+export default function Login() {
+  const user = useAuthStore(selectUser);
+  const loginMutation = useLoginMutation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirectPath = searchParams.get("redirect") || "/dashboard";
 
-  const [email, setEmail]       = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [loading, setLoading]   = useState(false);
-  const [error, setError]       = useState("");
-
-  const validatePassword = (pwd) => {
-    if (pwd.length < 8)              return "Password must be at least 8 characters";
-    if (!/[A-Z]/.test(pwd))          return "Password must contain at least one uppercase letter";
-    if (!/[a-z]/.test(pwd))          return "Password must contain at least one lowercase letter";
-    if (!/[0-9]/.test(pwd))          return "Password must contain at least one number";
-    if (!/[^A-Za-z0-9]/.test(pwd))   return "Password must contain at least one special character";
-    return null;
-  };
+  const [error, setError] = useState("");
 
   if (user) return <Navigate to={redirectPath} replace />;
+
+  const validatePassword = (pwd) => {
+    if (pwd.length < 8) return "Password must be at least 8 characters";
+    if (!/[A-Z]/.test(pwd)) return "Password must contain at least one uppercase letter";
+    if (!/[a-z]/.test(pwd)) return "Password must contain at least one lowercase letter";
+    if (!/[0-9]/.test(pwd)) return "Password must contain at least one number";
+    if (!/[^A-Za-z0-9]/.test(pwd)) return "Password must contain at least one special character";
+    return null;
+  };
 
   const onSubmit = async (e) => {
     e.preventDefault();
     setError("");
     const pwdError = validatePassword(password);
-    if (pwdError) { setError(pwdError); return; }
-    setLoading(true);
-    const result = await handleLogin(email, password);
-    if (result.success) navigate(redirectPath, { replace: true });
-    else setError(result.message);
-    setLoading(false);
+    if (pwdError) {
+      setError(pwdError);
+      return;
+    }
+    try {
+      await loginMutation.mutateAsync({ email: email.trim().toLowerCase(), password });
+      navigate(redirectPath, { replace: true });
+    } catch (err) {
+      setError(err.message || "Invalid credentials");
+    }
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] flex">
-      {/* Form pane */}
-      <div className="flex-1 flex items-center justify-center px-4 sm:px-8 py-16">
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-          className="w-full max-w-sm"
-        >
-          <div className="mb-8">
-            <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-3">
+    <div className="min-h-[calc(100vh-3.5rem)] flex">
+      <div className="flex-1 flex items-center justify-center px-4 sm:px-8 py-12">
+        <div className="w-full max-w-sm space-y-6">
+          <div>
+            <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground mb-2">
               Account
             </p>
-            <h1 className="text-4xl font-semibold tracking-tight text-foreground mb-2">
-              Welcome back
+            <h1 className="text-3xl font-semibold tracking-tight text-foreground mb-1.5">
+              Sign in to SMTPLite
             </h1>
             <p className="text-muted-foreground text-sm">
-              Enter your credentials to access your dashboard.
+              Access your delivery dashboard, API keys, and SMTP credentials.
             </p>
           </div>
 
-          <form onSubmit={onSubmit} className="flex flex-col gap-4">
+          <form onSubmit={onSubmit} className="space-y-4">
             {error && (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.97 }}
-                animate={{ opacity: 1, scale: 1 }}
-                className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
-              >
-                <AlertCircle size={15} className="flex-shrink-0" />
-                {error}
-              </motion.div>
+              <Alert variant="destructive">
+                <IconAlertCircle className="size-4" />
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
             )}
 
-            <div className="flex flex-col gap-1.5">
+            <div className="space-y-1.5">
               <Label htmlFor="email">Email address</Label>
               <Input
                 id="email"
                 type="email"
-                placeholder="you@example.com"
+                placeholder="you@company.com"
                 required
                 autoComplete="email"
                 value={email}
@@ -89,7 +83,7 @@ const Login = () => {
               />
             </div>
 
-            <div className="flex flex-col gap-1.5">
+            <div className="space-y-1.5">
               <div className="flex justify-between items-center">
                 <Label htmlFor="password">Password</Label>
                 <Link
@@ -102,7 +96,7 @@ const Login = () => {
               <Input
                 id="password"
                 type="password"
-                placeholder="••••••••"
+                placeholder="Enter password"
                 required
                 autoComplete="current-password"
                 value={password}
@@ -110,46 +104,44 @@ const Login = () => {
               />
             </div>
 
-            <Button type="submit" disabled={loading} className="w-full mt-2">
-              {loading ? (
-                <><Loader2 size={16} className="animate-spin" /> Authenticating…</>
+            <Button type="submit" disabled={loginMutation.isPending} className="w-full gap-1.5">
+              {loginMutation.isPending ? (
+                <>
+                  <IconLoader2 className="size-4 animate-spin" />
+                  Signing in...
+                </>
               ) : (
-                <>Sign in <ArrowRight size={15} /></>
+                <>
+                  Sign in
+                  <IconArrowRight className="size-4" />
+                </>
               )}
             </Button>
 
-            <p className="text-center text-sm text-muted-foreground mt-2">
-              Don't have an account?{" "}
+            <p className="text-center text-sm text-muted-foreground">
+              Need an account?{" "}
               <Link to="/register" className="text-foreground font-medium hover:underline">
-                Sign up for free
+                Create account
               </Link>
             </p>
           </form>
-        </motion.div>
+        </div>
       </div>
 
-      {/* Right decorative pane — desktop only */}
-      <div className="hidden lg:flex flex-1 flex-col items-center justify-center bg-muted border-l border-border px-12 py-16">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.7, delay: 0.15, ease: "easeOut" }}
-          className="max-w-sm text-center"
-        >
-          <div className="w-16 h-16 mx-auto rounded-xl bg-foreground text-background flex items-center justify-center mb-6">
-            <Sparkles size={28} />
+      <div className="hidden lg:flex flex-1 flex-col items-center justify-center bg-muted/40 border-l border-border px-12 py-12">
+        <div className="max-w-sm text-center space-y-4">
+          <div className="size-12 mx-auto rounded-lg bg-foreground text-background flex items-center justify-center">
+            <IconMail className="size-6" />
           </div>
-          <h2 className="text-3xl font-semibold tracking-tight text-foreground mb-4">
-            Build powerful email workflows in minutes.
+          <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+            Isolated SMTP routing with real-time observability.
           </h2>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            Join thousands of developers prioritising deliverability, speed, and
-            modern architectural standards.
+            Configure sender credentials once, issue scoped API keys, and monitor every message
+            transition via SSE.
           </p>
-        </motion.div>
+        </div>
       </div>
     </div>
   );
-};
-
-export default Login;
+}
