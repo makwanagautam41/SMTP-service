@@ -48,9 +48,26 @@ export const getUserDashboard = async (req, res) => {
     const status = String(req.query.status || "all");
     const range = RANGE_DAYS[req.query.range] ? req.query.range : "30d";
     const search = String(req.query.search || "").trim();
+    const apiKeyId = String(req.query.apiKeyId || "all").trim();
     const days = RANGE_DAYS[range];
 
-    const cacheKey = `dashboard:${req.user._id}:${range}:${status}:${page}:${limit}:${search}`;
+    let selectedKeyDoc = null;
+    if (apiKeyId && apiKeyId !== "all") {
+      if (!mongoose.Types.ObjectId.isValid(apiKeyId)) {
+        return res.status(400).json({ message: "Invalid API key filter" });
+      }
+      selectedKeyDoc = await ApiKey.findOne({
+        _id: apiKeyId,
+        user: userObjectId,
+      })
+        .select("_id name active appCredential")
+        .lean();
+      if (!selectedKeyDoc) {
+        return res.status(403).json({ message: "API key not found or not owned by user" });
+      }
+    }
+
+    const cacheKey = `dashboard:${req.user._id}:${apiKeyId}:${range}:${status}:${page}:${limit}:${search}`;
     const cached = serverCache.get(cacheKey);
     if (cached) {
       return sendWithEtag(req, res, cached.value, {
@@ -63,7 +80,12 @@ export const getUserDashboard = async (req, res) => {
     rangeStart.setUTCHours(0, 0, 0, 0);
     rangeStart.setUTCDate(rangeStart.getUTCDate() - (days - 1));
 
-    const logFilter = { user: userObjectId };
+    const baseEmailMatch = { user: userObjectId };
+    if (selectedKeyDoc) {
+      baseEmailMatch["meta.apiKeyId"] = selectedKeyDoc._id.toString();
+    }
+
+    const logFilter = { ...baseEmailMatch };
     if (status && status !== "all") logFilter.status = status;
     if (search) {
       logFilter.$or = [
@@ -85,7 +107,7 @@ export const getUserDashboard = async (req, res) => {
       totalFiltered,
     ] = await Promise.all([
       Email.aggregate([
-        { $match: { user: userObjectId } },
+        { $match: baseEmailMatch },
         {
           $facet: {
             statusCounts: [
@@ -189,7 +211,7 @@ export const getUserDashboard = async (req, res) => {
           },
         },
       ]),
-      Email.findOne({ user: userObjectId, status: "sent" })
+      Email.findOne({ ...baseEmailMatch, status: "sent" })
         .sort({ createdAt: -1 })
         .select("createdAt subject to from")
         .lean(),
@@ -215,6 +237,17 @@ export const getUserDashboard = async (req, res) => {
     const facets = facetResult?.[0] || {};
     const statusCounts = facets.statusCounts || [];
 
+    const scopedKeys = selectedKeyDoc
+      ? userKeys.filter((k) => k._id.toString() === selectedKeyDoc._id.toString())
+      : userKeys;
+
+    const availableApiKeys = userKeys.map((key) => ({
+      _id: key._id,
+      name: key.name,
+      active: key.active,
+      appCredential: key.appCredential || null,
+    }));
+
     const summary = {
       totalEmails: 0,
       sentEmails: 0,
@@ -226,8 +259,8 @@ export const getUserDashboard = async (req, res) => {
       failureRate: 0,
       avgAttempts: 0,
       lastSent: lastSent || null,
-      totalApiKeys: userKeys.length,
-      activeApiKeys: userKeys.filter((k) => k.active).length,
+      totalApiKeys: scopedKeys.length,
+      activeApiKeys: scopedKeys.filter((k) => k.active).length,
       totalCredentials: userCredentials.length,
       totalTemplates: userTemplatesCount,
     };
@@ -257,14 +290,14 @@ export const getUserDashboard = async (req, res) => {
       (facets.byApiKey || []).map((row) => [String(row._id), row])
     );
 
-    const apiKeyUsage = userKeys.map((key) => {
+    const apiKeyUsage = scopedKeys.map((key) => {
       const usage = keyUsageMap.get(key._id.toString());
       return {
         _id: key._id,
         name: key.name,
         active: key.active,
         appCredential: key.appCredential || null,
-        usageCount: usage?.total ?? key.usageCount ?? 0,
+        usageCount: usage?.total ?? (selectedKeyDoc ? 0 : key.usageCount ?? 0),
         sentCount: usage?.sent || 0,
         failedCount: usage?.failed || 0,
         lastUsedAt: usage?.lastUsedAt || key.lastUsedAt,
@@ -273,7 +306,21 @@ export const getUserDashboard = async (req, res) => {
     });
 
     const credAggList = facets.byCredential || [];
-    const credentialUsage = userCredentials.map((cred) => {
+    const scopedCredentials = selectedKeyDoc
+      ? userCredentials.filter((cred) => {
+          const idStr = cred._id.toString();
+          if (selectedKeyDoc.appCredential?.toString() === idStr) return true;
+          return credAggList.some(
+            (r) => r._id === idStr || r.email?.toLowerCase() === cred.appUserEmail?.toLowerCase()
+          );
+        })
+      : userCredentials;
+
+    if (selectedKeyDoc) {
+      summary.totalCredentials = scopedCredentials.length;
+    }
+
+    const credentialUsage = scopedCredentials.map((cred) => {
       const idStr = cred._id.toString();
       const matched = credAggList.filter(
         (r) => r._id === idStr || r.email?.toLowerCase() === cred.appUserEmail?.toLowerCase()
@@ -287,7 +334,7 @@ export const getUserDashboard = async (req, res) => {
         }),
         { total: 0, sent: 0, failed: 0, pending: 0 }
       );
-      const keyCount = userKeys.filter(
+      const keyCount = scopedKeys.filter(
         (k) => k.appCredential?._id?.toString() === idStr
       ).length;
       return {
@@ -324,6 +371,8 @@ export const getUserDashboard = async (req, res) => {
 
     const payload = {
       range,
+      selectedApiKeyId: selectedKeyDoc ? selectedKeyDoc._id.toString() : "all",
+      availableApiKeys,
       summary,
       timeSeries,
       apiKeyUsage,
