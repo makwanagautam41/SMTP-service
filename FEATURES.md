@@ -6,15 +6,15 @@
 - Installed `@tabler/icons-react`, `@tanstack/react-query`, `zustand`, and `input-otp` in `smtp-service-client`.
 - Added shadcn/ui components: `alert-dialog`, `input-otp`, `progress`, `pagination`, `popover`, and `alert`.
 - Removed unused legacy files (`Navbar.jsx`, `Footer.jsx`, `Profile.css`, empty `layout/` and `shared/` directories).
+- Built unified API client (`src/lib/api-client.js`), endpoint definitions (`src/lib/endpoints.js`), TanStack Query client + retry/staleTime policy (`src/lib/query-client.js`), and resource query-key factory (`src/lib/query-keys.js`).
+- Built Zustand stores (`useAuthStore`, `useUIStore` with persisted theme, `useDashboardPrefsStore`), resource query/mutation hooks (`src/hooks/use*Queries.js`), and `useScrollSpy`.
 
 ## Remaining
 
 ### Foundations & Tooling
 - [ ] Replace `lucide-react` and `react-icons` with `@tabler/icons-react` across all components and UI primitives (and remove old icon packages)
 - [ ] Remove all emojis, colored icons, and brand/WhatsApp-style graphics across the website
-- [ ] Build unified typed API client with centralized 401 handling and error toast normalization
-- [ ] Build TanStack Query key factories, deliberate `staleTime`/`gcTime`, optimistic updates, and prefetch helpers
-- [ ] Build Zustand stores (auth user snapshot, persisted theme/UI state, dashboard widget preferences)
+- [ ] Wire `QueryClientProvider` + 401 redirect handler in `main.jsx` and `App.jsx` and remove legacy React Contexts
 - [ ] Remove `useThemeStyles.js` once `TerminalEmailTester` and `TerminalInput` are refactored to theme tokens
 
 ### Backend (`smtp-user-server` & `smtp-service-server`)
