@@ -1,64 +1,123 @@
-import React, { useEffect, useState, useCallback, useRef } from "react";
-import { Link } from "react-router-dom";
-import { motion } from "framer-motion";
-import { Loader2, Eye, ChevronLeft, ChevronRight, FileCode, Plus } from "lucide-react";
-import { useEmailTemplate } from "../context/EmailTemplateContext";
-import { useAuth } from "../context/AuthContext";
+import React, { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  IconBookmarkPlus,
+  IconCheck,
+  IconDotsVertical,
+  IconEye,
+  IconFileCode,
+  IconLoader2,
+  IconPlus,
+  IconSearch,
+  IconTemplate,
+  IconTrash,
+  IconUser,
+} from "@tabler/icons-react";
+import { toast } from "sonner";
 import TemplatePreviewModal from "../components/TemplatePreviewModal";
 import HtmlPreview from "../components/HtmlPreview";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination";
 import PageHeader from "@/components/site/page-header";
-import CTABanner from "@/components/site/cta-banner";
+import ConfirmAlertDialog from "@/components/shared/ConfirmAlertDialog";
+import { EmptyState, ErrorState } from "@/components/shared/StateViews";
+import { useAuthStore, selectUser } from "@/stores/useAuthStore";
+import {
+  useDeleteTemplateMutation,
+  useMyTemplatesQuery,
+  usePublicTemplatesQuery,
+  useSaveTemplateCopyMutation,
+} from "@/hooks/useTemplateQueries";
 
-const ITEMS_PER_PAGE = 9;
+const PAGE_LIMIT = 9;
 
-const EmailTemplate = () => {
-  const { publicTemplates, myTemplates, pagination, loading, fetchPublicTemplates, fetchMyTemplates } = useEmailTemplate();
-  const { user } = useAuth();
+function buildPageNumbers(currentPage, totalPages) {
+  if (totalPages <= 5) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const pages = [1];
+  if (currentPage > 3) pages.push("ellipsis-start");
+  const start = Math.max(2, currentPage - 1);
+  const end = Math.min(totalPages - 1, currentPage + 1);
+  for (let i = start; i <= end; i++) pages.push(i);
+  if (currentPage < totalPages - 2) pages.push("ellipsis-end");
+  pages.push(totalPages);
+  return pages;
+}
 
-  const [activeTab, setActiveTab]           = useState("public");
-  const [clientPage, setClientPage]         = useState(1);
-  const [isLoadingMore, setIsLoadingMore]   = useState(false);
+export default function EmailTemplate() {
+  const user = useAuthStore(selectUser);
+  const navigate = useNavigate();
+
+  const [activeTab, setActiveTab] = useState("public");
+  const [page, setPage] = useState(1);
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+
   const [selectedTemplate, setSelectedTemplate] = useState(null);
-  const [isPreviewOpen, setIsPreviewOpen]   = useState(false);
-  const [previewMode, setPreviewMode]       = useState("template");
-
-  const hasFetchedPublic = useRef(false);
-  const hasFetchedMy     = useRef(false);
-
-  const fetchPublicData = useCallback(() => {
-    if (!hasFetchedPublic.current) { hasFetchedPublic.current = true; fetchPublicTemplates({ page: 1, limit: 10 }); }
-  }, [fetchPublicTemplates]);
-
-  const fetchMyData = useCallback(() => {
-    if (!hasFetchedMy.current) { hasFetchedMy.current = true; fetchMyTemplates(); }
-  }, [fetchMyTemplates]);
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [previewMode, setPreviewMode] = useState("template");
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [savingTemplateId, setSavingTemplateId] = useState(null);
 
   useEffect(() => {
-    setClientPage(1);
-    if (activeTab === "public") fetchPublicData();
-    else fetchMyData();
-  }, [activeTab, fetchPublicData, fetchMyData]);
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
-  const rawTemplates = activeTab === "public" ? publicTemplates : myTemplates;
-  const displayedTemplates = Array.isArray(rawTemplates) ? rawTemplates : [];
-  const totalClientPages   = Math.ceil(displayedTemplates.length / ITEMS_PER_PAGE);
-  const paginatedTemplates = displayedTemplates.slice((clientPage - 1) * ITEMS_PER_PAGE, clientPage * ITEMS_PER_PAGE);
-
-  const handleClientPageChange = (page) => {
-    if (page < 1 || page > totalClientPages) return;
-    setClientPage(page);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  const queryParams = {
+    page,
+    limit: PAGE_LIMIT,
+    search: debouncedSearch,
   };
 
-  const handleLoadMore = async () => {
-    if (!pagination?.hasNextPage || isLoadingMore) return;
-    setIsLoadingMore(true);
-    await fetchPublicTemplates({ page: pagination.page + 1, limit: pagination.limit });
-    setIsLoadingMore(false);
+  const publicQuery = usePublicTemplatesQuery(queryParams, activeTab === "public");
+  const myQuery = useMyTemplatesQuery(queryParams, activeTab === "my");
+
+  const activeQuery = activeTab === "public" ? publicQuery : myQuery;
+  const templates = activeQuery.data?.templates || [];
+  const pagination = activeQuery.data?.pagination || {
+    page: 1,
+    totalPages: 1,
+    total: 0,
+    hasNextPage: false,
+    hasPrevPage: false,
+  };
+
+  const deleteMutation = useDeleteTemplateMutation();
+  const saveCopyMutation = useSaveTemplateCopyMutation();
+
+  const handleTabChange = (nextTab) => {
+    setActiveTab(nextTab);
+    setPage(1);
+  };
+
+  const handlePageChange = (nextPage) => {
+    if (nextPage < 1 || nextPage > pagination.totalPages) return;
+    setPage(nextPage);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const openPreview = (template, mode) => {
@@ -67,36 +126,83 @@ const EmailTemplate = () => {
     setIsPreviewOpen(true);
   };
 
+  const handleSaveToMyTemplates = async (template) => {
+    if (!user) {
+      toast.info("Sign in to save templates to your library.");
+      navigate(`/login?redirect=${encodeURIComponent("/email-template")}`);
+      return;
+    }
+    if (template.isSavedByMe || savingTemplateId === template._id) {
+      return;
+    }
+    setSavingTemplateId(template._id);
+    try {
+      await saveCopyMutation.mutateAsync(template);
+    } finally {
+      setSavingTemplateId(null);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    await deleteMutation.mutateAsync(deleteTarget._id);
+    setDeleteTarget(null);
+  };
+
+  const pageNumbers = buildPageNumbers(pagination.page || page, pagination.totalPages || 1);
+
   return (
     <div className="bg-background min-h-screen">
       <PageHeader
         eyebrow="Templates"
-        title="Email templates."
-        description="Browse and reuse pre-built templates, or create your own."
-      />
-
-      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8 py-10">
-        {/* Controls row */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-          {user && (
-            <Tabs value={activeTab} onValueChange={setActiveTab}>
-              <TabsList>
-                <TabsTrigger value="public">Public</TabsTrigger>
-                <TabsTrigger value="my">My templates</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          )}
-          <Button asChild className="sm:ml-auto">
+        title="Email Templates"
+        description="Browse shared HTML templates, save independent copies under your account, or create custom templates."
+        actions={
+          <Button asChild size="sm" className="gap-1.5">
             <Link to="/create-template">
-              <Plus size={15} /> Create template
+              <IconPlus className="size-4" />
+              Create template
             </Link>
           </Button>
+        }
+      />
+
+      <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        {/* Filter & Tab Controls */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3 flex-wrap">
+            {user && (
+              <Tabs value={activeTab} onValueChange={handleTabChange}>
+                <TabsList>
+                  <TabsTrigger value="public">Public Gallery</TabsTrigger>
+                  <TabsTrigger value="my">My Templates</TabsTrigger>
+                </TabsList>
+              </Tabs>
+            )}
+            {activeQuery.isFetching && !activeQuery.isLoading && (
+              <span className="inline-flex items-center gap-1.5 text-xs font-mono text-muted-foreground">
+                <IconLoader2 className="size-3.5 animate-spin" />
+                Updating...
+              </span>
+            )}
+          </div>
+
+          <div className="relative w-full sm:w-72">
+            <IconSearch className="size-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Input
+              type="search"
+              placeholder="Search templates by subject..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              className="pl-9"
+            />
+          </div>
         </div>
 
-        {/* Loading skeletons */}
-        {loading && displayedTemplates.length === 0 && (
+        {/* Loading State */}
+        {activeQuery.isLoading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {[1, 2, 3, 4, 5, 6].map((i) => (
+            {Array.from({ length: 6 }).map((_, i) => (
               <Card key={i}>
                 <CardContent className="pt-6 space-y-3">
                   <Skeleton className="h-4 w-32" />
@@ -106,110 +212,201 @@ const EmailTemplate = () => {
               </Card>
             ))}
           </div>
-        )}
+        ) : activeQuery.isError ? (
+          <ErrorState
+            title="Could not load templates"
+            description={activeQuery.error?.message || "Please try again."}
+            onRetry={activeQuery.refetch}
+            retrying={activeQuery.isFetching}
+          />
+        ) : templates.length === 0 ? (
+          <EmptyState
+            icon={IconTemplate}
+            title={debouncedSearch ? "No matching templates" : "No templates found"}
+            description={
+              debouncedSearch
+                ? `No templates match "${debouncedSearch}".`
+                : activeTab === "my"
+                  ? "Create a template or save one from the Public Gallery to start using it with your API keys."
+                  : "No public templates are currently available."
+            }
+            action={
+              debouncedSearch ? (
+                <Button variant="outline" size="sm" onClick={() => setSearchInput("")}>
+                  Clear search
+                </Button>
+              ) : (
+                <Button asChild size="sm">
+                  <Link to="/create-template">Create template</Link>
+                </Button>
+              )
+            }
+          />
+        ) : (
+          <>
+            {/* Template Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {templates.map((template) => {
+                const isOwner = Boolean(
+                  user &&
+                    (template.owner?._id === user._id ||
+                      template.owner === user._id ||
+                      activeTab === "my")
+                );
+                const isSavingThis = savingTemplateId === template._id;
+                const alreadySaved = Boolean(template.isSavedByMe);
 
-        {/* Empty state */}
-        {!loading && displayedTemplates.length === 0 && (
-          <Card className="py-16 text-center">
-            <CardContent>
-              <p className="text-muted-foreground text-sm">No templates found.</p>
-              <Button asChild className="mt-4" size="sm">
-                <Link to="/create-template">Create your first template</Link>
-              </Button>
-            </CardContent>
-          </Card>
-        )}
+                return (
+                  <Card
+                    key={template._id}
+                    className="h-full flex flex-col hover:border-foreground/20 transition-colors"
+                  >
+                    <CardContent className="pt-5 flex flex-col h-full gap-3.5">
+                      {/* Header row: owner + ownership dropdown menu */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2.5 py-1 min-w-0">
+                          <IconUser className="size-3.5 text-muted-foreground shrink-0" />
+                          <span className="text-xs font-medium text-foreground truncate max-w-[140px]">
+                            {template.owner?.name || "Account owner"}
+                          </span>
+                        </div>
 
-        {/* Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {paginatedTemplates.map((template) => (
-            <motion.div
-              key={template._id}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3 }}
-            >
-              <Card className="h-full flex flex-col hover:border-foreground/20 hover:shadow-xs transition-all duration-200 group">
-                <CardContent className="pt-5 flex flex-col h-full gap-4">
-                  {/* Owner */}
-                  <div className="flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1.5 w-fit">
-                    <img
-                      src={template.owner?.profilePic}
-                      alt={template.owner?.name}
-                      className="w-6 h-6 rounded-full object-cover"
-                    />
-                    <p className="text-xs font-medium text-foreground truncate max-w-[140px]">
-                      {template.owner?.name}
-                    </p>
-                  </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {template.copiedFrom && (
+                            <Badge variant="outline" className="text-[10px] font-mono">
+                              Saved copy
+                            </Badge>
+                          )}
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={`Options for ${template.subject}`}
+                              >
+                                <IconDotsVertical className="size-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              {isOwner ? (
+                                <DropdownMenuItem
+                                  variant="destructive"
+                                  onClick={() => setDeleteTarget(template)}
+                                >
+                                  <IconTrash className="size-4" />
+                                  Delete
+                                </DropdownMenuItem>
+                              ) : (
+                                <DropdownMenuItem
+                                  disabled={alreadySaved || isSavingThis}
+                                  onClick={() => handleSaveToMyTemplates(template)}
+                                >
+                                  {isSavingThis ? (
+                                    <IconLoader2 className="size-4 animate-spin" />
+                                  ) : alreadySaved ? (
+                                    <IconCheck className="size-4" />
+                                  ) : (
+                                    <IconBookmarkPlus className="size-4" />
+                                  )}
+                                  {alreadySaved ? "Saved to My Templates" : "Save to My Templates"}
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                      </div>
 
-                  <h3 className="font-semibold text-sm text-foreground line-clamp-2 leading-snug">
-                    {template.subject}
-                  </h3>
+                      <h3 className="font-semibold text-sm text-foreground line-clamp-2 leading-snug">
+                        {template.subject}
+                      </h3>
 
-                  {/* Preview thumbnail */}
-                  <div className="rounded-lg border border-border overflow-hidden" style={{ height: 140 }}>
-                    <HtmlPreview html={template.html} scale={0.5} className="bg-white" />
-                  </div>
+                      <div className="rounded-lg border border-border overflow-hidden h-[144px] bg-white">
+                        <HtmlPreview html={template.html} scale={0.5} />
+                      </div>
 
-                  {/* Actions */}
-                  <div className="mt-auto flex gap-2">
-                    <Button
-                      size="sm"
-                      className="flex-1"
-                      onClick={() => openPreview(template, "template")}
-                    >
-                      <Eye size={14} /> Preview
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => openPreview(template, "details")}
-                      aria-label="View code"
-                    >
-                      <FileCode size={14} />
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            </motion.div>
-          ))}
-        </div>
+                      <div className="mt-auto flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          className="flex-1 gap-1.5"
+                          onClick={() => openPreview(template, "template")}
+                        >
+                          <IconEye className="size-4" />
+                          Preview
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => openPreview(template, "details")}
+                          aria-label="Inspect template ID and variables"
+                          title="Inspect template ID & variables"
+                        >
+                          <IconFileCode className="size-4" />
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
 
-        {/* Client pagination */}
-        {totalClientPages > 1 && (
-          <div className="flex justify-center items-center gap-4 mt-10">
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => handleClientPageChange(clientPage - 1)}
-              disabled={clientPage === 1}
-              aria-label="Previous page"
-            >
-              <ChevronLeft size={16} />
-            </Button>
-            <span className="text-sm text-muted-foreground tabular-nums">
-              {clientPage} / {totalClientPages}
-            </span>
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => handleClientPageChange(clientPage + 1)}
-              disabled={clientPage === totalClientPages}
-              aria-label="Next page"
-            >
-              <ChevronRight size={16} />
-            </Button>
-          </div>
-        )}
+            {/* Server-side Pagination */}
+            {pagination.totalPages > 1 && (
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-border">
+                <p className="text-xs font-mono text-muted-foreground">
+                  Page {pagination.page} of {pagination.totalPages} ({pagination.total} total)
+                </p>
 
-        {/* Load more (public only) */}
-        {activeTab === "public" && pagination?.hasNextPage && (
-          <div className="flex justify-center mt-8">
-            <Button variant="outline" onClick={handleLoadMore} disabled={isLoadingMore}>
-              {isLoadingMore ? <><Loader2 size={15} className="animate-spin" /> Loading…</> : "Load more"}
-            </Button>
-          </div>
+                <Pagination className="w-auto mx-0">
+                  <PaginationContent>
+                    <PaginationItem>
+                      <PaginationPrevious
+                        href="#"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          handlePageChange(pagination.page - 1);
+                        }}
+                        aria-disabled={!pagination.hasPrevPage}
+                        className={!pagination.hasPrevPage ? "pointer-events-none opacity-50" : ""}
+                      />
+                    </PaginationItem>
+
+                    {pageNumbers.map((num, idx) =>
+                      typeof num === "string" ? (
+                        <PaginationItem key={`${num}-${idx}`}>
+                          <PaginationEllipsis />
+                        </PaginationItem>
+                      ) : (
+                        <PaginationItem key={num}>
+                          <PaginationLink
+                            href="#"
+                            isActive={num === pagination.page}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              handlePageChange(num);
+                            }}
+                          >
+                            {num}
+                          </PaginationLink>
+                        </PaginationItem>
+                      )
+                    )}
+
+                    <PaginationItem>
+                      <PaginationNext
+                        href="#"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          handlePageChange(pagination.page + 1);
+                        }}
+                        aria-disabled={!pagination.hasNextPage}
+                        className={!pagination.hasNextPage ? "pointer-events-none opacity-50" : ""}
+                      />
+                    </PaginationItem>
+                  </PaginationContent>
+                </Pagination>
+              </div>
+            )}
+          </>
         )}
       </div>
 
@@ -219,8 +416,18 @@ const EmailTemplate = () => {
         previewMode={previewMode}
         onClose={() => setIsPreviewOpen(false)}
       />
+
+      <ConfirmAlertDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        onConfirm={handleConfirmDelete}
+        loading={deleteMutation.isPending}
+        title="Delete Email Template"
+        description={`Are you sure you want to delete "${deleteTarget?.subject}"? Any independent copies saved by other users will remain unaffected, but API calls targeting your templateId directly will fail.`}
+        confirmLabel="Delete template"
+      />
     </div>
   );
-};
-
-export default EmailTemplate;
+}

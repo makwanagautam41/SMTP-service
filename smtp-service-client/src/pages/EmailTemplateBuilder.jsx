@@ -1,78 +1,69 @@
 import React, { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { RotateCcw, CloudCheck, Loader2, Code2, Eye, Sparkles, Check, AlertCircle } from "lucide-react";
-import { useEmailTemplate } from "../context/EmailTemplateContext";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  IconArrowLeft,
+  IconBraces,
+  IconCloudUpload,
+  IconCode,
+  IconEye,
+  IconLoader2,
+  IconRotate,
+} from "@tabler/icons-react";
+import { toast } from "sonner";
 import HtmlPreview from "../components/HtmlPreview";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
 import PageHeader from "@/components/site/page-header";
-
-const TEMPLATE_STATUS = {
-  ACTIVE: "active",
-  INACTIVE: "inactive",
-};
-
-const TEMPLATE_VISIBILITY = {
-  PUBLIC: "public",
-  PRIVATE: "private",
-};
-
-const TEMPLATE_TYPE = {
-  CUSTOM: "custom",
-};
+import { useCreateTemplateMutation } from "@/hooks/useTemplateQueries";
 
 const DYNAMIC_VARIABLES = [
-  { key: "{{name}}", value: "John Doe", description: "User's full name" },
-  { key: "{{email}}", value: "john@example.com", description: "User's email address" },
+  { key: "{{name}}", value: "Alex Morgan", description: "Recipient full name" },
+  { key: "{{email}}", value: "alex@company.com", description: "Recipient email" },
   { key: "{{verifyUrl}}", value: "https://example.com/verify", description: "Verification link" },
   { key: "{{resetUrl}}", value: "https://example.com/reset", description: "Password reset link" },
-  { key: "{{otp}}", value: "123456", description: "One-time password" },
+  { key: "{{otp}}", value: "482910", description: "Verification code" },
   { key: "{{year}}", value: "2026", description: "Current year" },
-  { key: "{{companyName}}", value: "Your Company", description: "Company name" },
+  { key: "{{companyName}}", value: "Acme Corp", description: "Company name" },
 ];
 
-const DEFAULT_PLACEHOLDER = `<div style="font-family: Arial, sans-serif; padding: 20px;">
-  <h2>Hello {{name}},</h2>
-  <p>Welcome to {{companyName}}! Click below to verify your account:</p>
-  <a href="{{verifyUrl}}" style="background: #000000; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">Verify Account</a>
-  <p style="color: #666; margin-top: 20px;">© {{year}} {{companyName}}</p>
+const DEFAULT_PLACEHOLDER = `<div style="font-family: system-ui, sans-serif; padding: 24px; color: #111;">
+  <h2 style="margin: 0 0 12px;">Hello {{name}},</h2>
+  <p style="line-height: 1.6;">Welcome to {{companyName}}. Confirm your address using the link below:</p>
+  <a href="{{verifyUrl}}" style="background: #0a0a0a; color: #ffffff; padding: 10px 20px; text-decoration: none; border-radius: 6px; display: inline-block; margin-top: 12px;">Verify Account</a>
+  <p style="color: #666666; margin-top: 24px; font-size: 12px;">© {{year}} {{companyName}}</p>
 </div>`;
 
-const EmailTemplateBuilder = () => {
+export default function EmailTemplateBuilder() {
+  const navigate = useNavigate();
+  const createTemplateMutation = useCreateTemplateMutation();
+
   const [emailSubject, setEmailSubject] = useState("");
   const [htmlContent, setHtmlContent] = useState("");
-  const [templateStatus, setTemplateStatus] = useState(TEMPLATE_STATUS.INACTIVE);
-  const [templateVisibility, setTemplateVisibility] = useState(TEMPLATE_VISIBILITY.PRIVATE);
+  const [templateStatus, setTemplateStatus] = useState("active");
+  const [templateVisibility, setTemplateVisibility] = useState("private");
   const [showVariableGuide, setShowVariableGuide] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveSuccess, setSaveSuccess] = useState(false);
-  const [saveError, setSaveError] = useState("");
 
-  const { createEmailTemplate, fetchTemplates } = useEmailTemplate();
-
-  const isTemplateActive = templateStatus === TEMPLATE_STATUS.ACTIVE;
-  const isTemplatePublic = templateVisibility === TEMPLATE_VISIBILITY.PUBLIC;
+  const isTemplateActive = templateStatus === "active";
+  const isTemplatePublic = templateVisibility === "public";
 
   const replaceVariablesInTemplate = (template) => {
-    let processedTemplate = template;
+    let processed = template;
     DYNAMIC_VARIABLES.forEach((variable) => {
       const regex = new RegExp(variable.key.replace(/[{}]/g, "\\$&"), "g");
-      processedTemplate = processedTemplate.replace(regex, variable.value);
+      processed = processed.replace(regex, variable.value);
     });
-    return processedTemplate;
+    return processed;
   };
 
   const resetTemplate = () => {
     setEmailSubject("");
     setHtmlContent("");
-    setTemplateStatus(TEMPLATE_STATUS.INACTIVE);
-    setTemplateVisibility(TEMPLATE_VISIBILITY.PRIVATE);
-    setSaveSuccess(false);
-    setSaveError("");
+    setTemplateStatus("active");
+    setTemplateVisibility("private");
   };
 
   const insertVariable = (key) => {
@@ -81,61 +72,46 @@ const EmailTemplateBuilder = () => {
 
   const saveTemplate = async () => {
     if (!emailSubject.trim() || !htmlContent.trim()) {
-      setSaveError("Please provide both subject and HTML content");
-      setTimeout(() => setSaveError(""), 3000);
+      toast.error("Please provide both subject and HTML content.");
       return;
     }
 
-    setIsSaving(true);
-    setSaveSuccess(false);
-    setSaveError("");
-
-    const templatePayload = {
-      subject: emailSubject,
+    await createTemplateMutation.mutateAsync({
+      subject: emailSubject.trim(),
       html: htmlContent,
       status: templateStatus,
       visibility: templateVisibility,
-      createdAt: new Date().toISOString(),
-      type: TEMPLATE_TYPE.CUSTOM,
-    };
+      type: "custom",
+    });
 
-    try {
-      const result = await createEmailTemplate(templatePayload);
-
-      if (result?.success) {
-        setSaveSuccess(true);
-        await fetchTemplates({ page: 1, limit: 10 });
-        setTimeout(() => setSaveSuccess(false), 3000);
-      } else {
-        setSaveError(result?.message || "Failed to save template");
-        setTimeout(() => setSaveError(""), 3000);
-      }
-    } catch {
-      setSaveError("An error occurred while saving");
-      setTimeout(() => setSaveError(""), 3000);
-    } finally {
-      setIsSaving(false);
-    }
+    navigate("/email-template");
   };
 
   return (
     <div className="min-h-screen bg-background text-foreground">
       <PageHeader
-        eyebrow="Design tools"
+        eyebrow="Template Authoring"
         title="Email Template Builder"
-        description="Craft, configure, and test HTML email templates with dynamic variable interpolation."
+        description="Compose transactional HTML templates with double-curly placeholders and live variable interpolation."
+        actions={
+          <Button asChild variant="outline" size="sm" className="gap-1.5">
+            <Link to="/email-template">
+              <IconArrowLeft className="size-4" />
+              Back to templates
+            </Link>
+          </Button>
+        }
       />
 
       <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-8 items-start">
-          {/* Left Config + Code Editor Column */}
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
+          {/* Left Editor */}
           <div className="lg:col-span-3 space-y-6">
-            {/* Configuration Card */}
             <Card className="shadow-xs">
               <CardHeader className="pb-4">
                 <CardTitle className="text-base font-semibold">Template Settings</CardTitle>
                 <CardDescription>
-                  Configure metadata, status, and sharing visibility.
+                  Configure subject line, activation status, and sharing visibility.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -146,22 +122,22 @@ const EmailTemplateBuilder = () => {
                     type="text"
                     value={emailSubject}
                     onChange={(e) => setEmailSubject(e.target.value)}
-                    placeholder="Welcome to {{companyName}}, {{name}}!"
+                    placeholder="Welcome to {{companyName}}, {{name}}"
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                   <div className="flex items-center justify-between p-3.5 rounded-lg border border-border bg-muted/30">
                     <div>
                       <p className="font-semibold text-xs text-foreground">Status</p>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
-                        {isTemplateActive ? "Active — ready to send" : "Inactive — draft"}
+                        {isTemplateActive ? "Active — ready for API sends" : "Inactive — draft"}
                       </p>
                     </div>
                     <Switch
                       checked={isTemplateActive}
                       onCheckedChange={(checked) =>
-                        setTemplateStatus(checked ? TEMPLATE_STATUS.ACTIVE : TEMPLATE_STATUS.INACTIVE)
+                        setTemplateStatus(checked ? "active" : "inactive")
                       }
                     />
                   </div>
@@ -170,13 +146,13 @@ const EmailTemplateBuilder = () => {
                     <div>
                       <p className="font-semibold text-xs text-foreground">Visibility</p>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
-                        {isTemplatePublic ? "Public gallery" : "Private only"}
+                        {isTemplatePublic ? "Public gallery" : "Private to your account"}
                       </p>
                     </div>
                     <Switch
                       checked={isTemplatePublic}
                       onCheckedChange={(checked) =>
-                        setTemplateVisibility(checked ? TEMPLATE_VISIBILITY.PUBLIC : TEMPLATE_VISIBILITY.PRIVATE)
+                        setTemplateVisibility(checked ? "public" : "private")
                       }
                     />
                   </div>
@@ -184,82 +160,77 @@ const EmailTemplateBuilder = () => {
               </CardContent>
             </Card>
 
-            {/* Editor Card */}
             <Card className="shadow-xs">
-              <CardHeader className="flex flex-row items-center justify-between pb-3">
+              <CardHeader className="flex flex-row items-center justify-between pb-3 gap-2">
                 <div>
-                  <CardTitle className="text-base font-semibold">HTML Template Source</CardTitle>
-                  <CardDescription>Write HTML and interpolate double-curly variables.</CardDescription>
+                  <CardTitle className="text-base font-semibold">HTML Source</CardTitle>
+                  <CardDescription>
+                    Write inline-styled HTML with {`{{variable}}`} placeholders.
+                  </CardDescription>
                 </div>
                 <Button
+                  type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setShowVariableGuide(!showVariableGuide)}
-                  className="text-xs gap-1.5 font-mono"
+                  onClick={() => setShowVariableGuide((prev) => !prev)}
+                  className="text-xs gap-1.5 font-mono shrink-0"
                 >
-                  <Sparkles size={13} />
+                  <IconBraces className="size-3.5" />
                   Variables ({DYNAMIC_VARIABLES.length})
                 </Button>
               </CardHeader>
 
               <CardContent className="space-y-4">
-                {/* Dynamic Variables Guide Dropdown */}
-                <AnimatePresence>
-                  {showVariableGuide && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: "auto" }}
-                      exit={{ opacity: 0, height: 0 }}
-                      className="overflow-hidden"
-                    >
-                      <div className="p-4 rounded-lg border border-border bg-muted/40 space-y-3">
-                        <div className="flex items-center justify-between">
-                          <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground font-semibold">
-                            Available Dynamic Variables
-                          </p>
-                          <span className="text-[11px] text-muted-foreground">Click tag to insert into template</span>
-                        </div>
-                        <div className="flex flex-wrap gap-2">
-                          {DYNAMIC_VARIABLES.map((v) => (
-                            <button
-                              key={v.key}
-                              type="button"
-                              onClick={() => insertVariable(v.key)}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-border bg-background text-xs font-mono text-foreground hover:bg-muted transition-colors cursor-pointer group"
-                              title={`${v.description} (example: ${v.value})`}
-                            >
-                              <span>{v.key}</span>
-                              <span className="text-[10px] text-muted-foreground font-sans">
-                                {v.description}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                {showVariableGuide && (
+                  <div className="p-4 rounded-lg border border-border bg-muted/40 space-y-3">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <p className="font-mono text-xs uppercase tracking-wider text-muted-foreground font-semibold">
+                        Dynamic Placeholders
+                      </p>
+                      <span className="text-[11px] text-muted-foreground">
+                        Click a tag to insert into source
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {DYNAMIC_VARIABLES.map((v) => (
+                        <Button
+                          key={v.key}
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() => insertVariable(v.key)}
+                          className="font-mono gap-1.5"
+                          title={`${v.description} (${v.value})`}
+                        >
+                          <span>{v.key}</span>
+                          <span className="text-[10px] text-muted-foreground font-sans">
+                            {v.description}
+                          </span>
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
-                {/* HTML Textarea */}
-                <textarea
+                <Textarea
                   id="htmlContent"
                   value={htmlContent}
                   onChange={(e) => setHtmlContent(e.target.value)}
                   placeholder={DEFAULT_PLACEHOLDER}
-                  rows={18}
-                  className="w-full p-4 rounded-lg border border-border bg-muted/20 font-mono text-xs leading-relaxed text-foreground placeholder:text-muted-foreground/60 outline-none focus:ring-1 focus:ring-foreground transition-all resize-y min-h-[420px]"
+                  rows={16}
+                  className="font-mono text-xs leading-relaxed min-h-[380px]"
                   aria-label="HTML template source content"
                 />
               </CardContent>
             </Card>
           </div>
 
-          {/* Right Live Preview Column */}
+          {/* Right Live Preview */}
           <div className="lg:col-span-2 lg:sticky lg:top-20 space-y-4">
             <Card className="shadow-xs overflow-hidden">
-              <CardHeader className="bg-muted/40 border-b border-border py-3 px-4 flex flex-row items-center justify-between">
+              <CardHeader className="bg-muted/40 border-b border-border py-3 px-4 flex flex-row items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <Eye size={15} className="text-muted-foreground" />
+                  <IconEye className="size-4 text-muted-foreground" />
                   <span className="font-semibold text-xs uppercase tracking-wider font-mono text-foreground">
                     Live Preview
                   </span>
@@ -267,66 +238,44 @@ const EmailTemplateBuilder = () => {
 
                 <div className="flex items-center gap-1.5">
                   <Button
+                    type="button"
                     variant="ghost"
                     size="sm"
                     onClick={resetTemplate}
-                    disabled={isSaving}
-                    className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-                    title="Reset template"
+                    disabled={createTemplateMutation.isPending}
+                    className="gap-1 text-xs text-muted-foreground hover:text-foreground"
                   >
-                    <RotateCcw size={13} className="mr-1" /> Reset
+                    <IconRotate className="size-3.5" />
+                    Reset
                   </Button>
                   <Button
+                    type="button"
                     size="sm"
                     onClick={saveTemplate}
-                    disabled={isSaving}
-                    className="h-7 px-3 text-xs gap-1.5"
+                    disabled={createTemplateMutation.isPending}
+                    className="gap-1.5 text-xs"
                   >
-                    {isSaving ? (
-                      <Loader2 size={13} className="animate-spin" />
+                    {createTemplateMutation.isPending ? (
+                      <IconLoader2 className="size-3.5 animate-spin" />
                     ) : (
-                      <CloudCheck size={14} />
+                      <IconCloudUpload className="size-4" />
                     )}
-                    {isSaving ? "Saving…" : "Save template"}
+                    {createTemplateMutation.isPending ? "Saving..." : "Save template"}
                   </Button>
                 </div>
               </CardHeader>
 
-              {/* Status Alert Banner */}
-              <AnimatePresence>
-                {saveSuccess && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="bg-emerald-500/10 border-b border-emerald-500/20 px-4 py-2 text-xs text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-2"
-                  >
-                    <Check size={14} /> Template saved successfully!
-                  </motion.div>
-                )}
-                {saveError && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="bg-destructive/10 border-b border-destructive/20 px-4 py-2 text-xs text-destructive font-medium flex items-center gap-2"
-                  >
-                    <AlertCircle size={14} /> {saveError}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
               <CardContent className="p-4">
-                <div className="rounded-lg border border-border bg-white overflow-hidden min-h-[460px] flex flex-col justify-center">
+                <div className="rounded-lg border border-border bg-white overflow-hidden min-h-[440px] flex flex-col justify-center">
                   {htmlContent ? (
                     <HtmlPreview
                       html={replaceVariablesInTemplate(htmlContent)}
                       pointerEvents="auto"
-                      className="w-full h-[460px]"
+                      className="w-full h-[440px]"
                     />
                   ) : (
                     <div className="p-8 text-center text-muted-foreground space-y-2">
-                      <Code2 size={36} className="mx-auto opacity-30" />
+                      <IconCode className="size-8 mx-auto opacity-30" />
                       <p className="text-xs font-mono">No preview content yet</p>
                       <p className="text-[11px] text-muted-foreground">
                         Type or paste HTML in the source editor to render live output.
@@ -341,6 +290,4 @@ const EmailTemplateBuilder = () => {
       </div>
     </div>
   );
-};
-
-export default EmailTemplateBuilder;
+}

@@ -18,6 +18,7 @@
 - Rebuilt Profile page (`src/pages/Profile.jsx`): removed API Keys & App Credentials, added editable user details, Sign Out action, and `InputOTP` email change verification dialog backed by OTP endpoints.
 - Built multi-credential App Credentials page (`src/pages/AppCredentials.jsx`) using TanStack Query, shared `DropdownMenu`, create/edit `Dialog`, `ConfirmAlertDialog`, and loading/empty/error states.
 - Rebuilt API Keys page (`src/pages/ApiKeys.jsx`) with App Credential selection on create/edit, bound sender email display, fixed `active` badge, shared `DropdownMenu`, `Dialog`, and `ConfirmAlertDialog`.
+- Updated Templates (`src/pages/EmailTemplate.jsx`) and Template Builder (`src/pages/EmailTemplateBuilder.jsx`): true server-side `Pagination` (`keepPreviousData`), ownership-aware `DropdownMenu` (owner sees `Delete` with `ConfirmAlertDialog`; non-owners see `Save to My Templates` with duplicate guard & optimistic update), debounced search, and Tabler icons.
 
 ## Remaining
 
@@ -27,8 +28,6 @@
 - [ ] Remove legacy React Contexts (`src/context/`) once remaining pages migrate to TanStack Query hooks
 
 ### Frontend Pages
-- [ ] Templates page (`/email-template`): server-side `Pagination`, ownership-aware `DropdownMenu` (`Delete` for owner with confirmation, `Save to My Templates` for others with duplicate prevention & toast), prefetching
-- [ ] Template Builder (`/create-template`): clean production UI, TanStack Query integration, Tabler icons, `Progress` / toast states
 - [ ] Dashboard (`/dashboard`): responsive desktop & mobile layouts, comprehensive analytics widgets, delivery log `Dialog`, user-customizable widget visibility/order/layout persisted to backend
 - [ ] Auth pages (`Login`, `Register`, `ForgotPassword`, `ResetPassword`, `VerifyAccount`, `NotFound`): Tabler icons, production copy, loading/error/progress states
 
