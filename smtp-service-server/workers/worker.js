@@ -101,6 +101,9 @@ function createWorker(env) {
       let cfg, sender, cacheKey;
 
       if (isSystemEmail) {
+        if (!env.SMTP_RELAY_USER || !env.SMTP_RELAY_PASS) {
+          throw new Error("System SMTP relay credentials (SMTP_RELAY_USER / SMTP_RELAY_PASS) are not configured");
+        }
         cfg = {
           host: "smtp.gmail.com",
           port: 587,
@@ -124,7 +127,7 @@ function createWorker(env) {
           cred = await AppCredential.findOne({
             _id: explicitCredId,
             createdBy: claimed.user,
-          }).select("+appPassword updatedAt");
+          }).select("+appPassword appUserEmail appName createdBy updatedAt");
         }
 
         if (!cred && claimed.meta?.apiKeyId) {
@@ -136,7 +139,7 @@ function createWorker(env) {
             cred = await AppCredential.findOne({
               _id: apiKey.appCredential,
               createdBy: claimed.user,
-            }).select("+appPassword updatedAt");
+            }).select("+appPassword appUserEmail appName createdBy updatedAt");
           }
         }
 
@@ -145,12 +148,15 @@ function createWorker(env) {
             createdBy: claimed.user,
           })
             .sort({ createdAt: 1 })
-            .select("+appPassword updatedAt");
+            .select("+appPassword appUserEmail appName createdBy updatedAt");
         }
 
         if (!cred) throw new Error("User has no app credentials configured");
 
-        const pass = decrypt(cred.appPassword);
+        const pass = decrypt(cred.appPassword)?.trim();
+        if (!cred.appUserEmail || !pass) {
+          throw new Error("App credential is missing sender email or password");
+        }
 
         cfg = {
           host: "smtp.gmail.com",

@@ -25,6 +25,7 @@
 - Converted modals, drawers, sidebar mobile menu, tabs, filters, pagination, and Docs section states across the entire app to URL route/search params via `useRouteQuery` (`src/hooks/useRouteQueryParam.js`).
 - Added global API-key filtering across all Dashboard records and `$facet` aggregations (`?apiKey=<id>` / backend `apiKeyId` with ownership verification and `availableApiKeys` list).
 - Fixed production CORS & Vercel serverless crashes (`FUNCTION_INVOCATION_FAILED`) by exporting the Express app (`export default app`), restoring `smtp-user-server/vercel.json`, enabling `trust proxy`, caching MongoDB connections lazily without `process.exit(1)` in serverless mode, skipping `OPTIONS` preflight in rate limiters, supporting Vercel preview/production origins (`https://smtplite.vercel.app`, `smtplite-*.vercel.app`, `CORS_ORIGIN`), and harmonizing HTTPS cross-site cookie flags for login/logout.
-- Verified backend syntax across both servers, Vercel serverless preflight/CORS handling, frontend ESLint (0 errors), production Vite build, and end-to-end multi-user API + database flows (`ALL E2E FLOWS PASSED SUCCESSFULLY`).
+- Fixed Nodemailer `Missing credentials for "PLAIN"` worker failure caused by Mongoose mixed `.select("+appPassword updatedAt")` projection omitting `appUserEmail` and `appName`, and added explicit credential/relay validation before transport creation.
+- Verified backend syntax across both servers, Vercel serverless preflight/CORS handling, worker credential decryption & Nodemailer auth configuration, frontend ESLint (0 errors), production Vite build, and end-to-end multi-user API + database flows (`ALL E2E FLOWS PASSED SUCCESSFULLY`).
 
 ## Remaining
