@@ -21,6 +21,9 @@
 - Updated Templates (`src/pages/EmailTemplate.jsx`) and Template Builder (`src/pages/EmailTemplateBuilder.jsx`): true server-side `Pagination` (`keepPreviousData`), ownership-aware `DropdownMenu` (owner sees `Delete` with `ConfirmAlertDialog`; non-owners see `Save to My Templates` with duplicate guard & optimistic update), debounced search, and Tabler icons.
 - Redesigned Dashboard (`src/pages/Dashboard.jsx`, `src/components/dashboard/DashboardCustomizer.jsx`) for both desktop and mobile with comprehensive analytics (KPIs, time-series, status ratio, API key/credential/template breakdowns, activity feed, responsive logs table/cards, detail `Dialog`), and backend-persisted customizable widget order/visibility/layout.
 - Updated Auth pages (`Login`, `Register`, `ForgotPassword`, `ResetPassword`, `VerifyAccount`) and `NotFound` to `@tabler/icons-react`, TanStack Query hooks, `Alert` feedback, and clean production copy.
+- Fixed first-login data hydration and post-logout protected sidebar leaks (`Cache-Control: no-store` on `/users/me`, `private, no-cache, must-revalidate` + `Vary: Cookie` on private ETag endpoints, full sanitized `user` returned on `/users/login`, `resetQueries`/`setQueryData` lifecycle in `useAuthQueries`, and empty signed-out branch in mobile Sheet).
+- Converted modals, drawers, sidebar mobile menu, tabs, filters, pagination, and Docs section states across the entire app to URL route/search params via `useRouteQuery` (`src/hooks/useRouteQueryParam.js`).
+- Added global API-key filtering across all Dashboard records and `$facet` aggregations (`?apiKey=<id>` / backend `apiKeyId` with ownership verification and `availableApiKeys` list).
 - Verified backend syntax across both servers, frontend ESLint (0 errors), production Vite build, and end-to-end multi-user API + database flows (`ALL E2E FLOWS PASSED SUCCESSFULLY`).
 
 ## Remaining
