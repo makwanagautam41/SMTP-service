@@ -117,13 +117,36 @@ function createWorker(env) {
         cacheKey = `system_${env.SMTP_RELAY_USER}`;
         info(`Worker ${WORKER_ID}: SYSTEM SMTP → ${claimed.to}`);
       } else {
-        const apiKey = await ApiKey.findOne({ user: claimed.user });
-        if (!apiKey || !apiKey.user)
-          throw new Error("API key not found or invalid");
+        let cred = null;
+        const explicitCredId = claimed.appCredential || claimed.meta?.appCredentialId;
 
-        const cred = await AppCredential.findOne({
-          createdBy: apiKey.user,
-        }).select("+appPassword");
+        if (explicitCredId) {
+          cred = await AppCredential.findOne({
+            _id: explicitCredId,
+            createdBy: claimed.user,
+          }).select("+appPassword updatedAt");
+        }
+
+        if (!cred && claimed.meta?.apiKeyId) {
+          const apiKey = await ApiKey.findOne({
+            _id: claimed.meta.apiKeyId,
+            user: claimed.user,
+          }).select("appCredential");
+          if (apiKey?.appCredential) {
+            cred = await AppCredential.findOne({
+              _id: apiKey.appCredential,
+              createdBy: claimed.user,
+            }).select("+appPassword updatedAt");
+          }
+        }
+
+        if (!cred) {
+          cred = await AppCredential.findOne({
+            createdBy: claimed.user,
+          })
+            .sort({ createdAt: 1 })
+            .select("+appPassword updatedAt");
+        }
 
         if (!cred) throw new Error("User has no app credentials configured");
 
@@ -142,8 +165,9 @@ function createWorker(env) {
         };
 
         sender = cred.appUserEmail;
-        cacheKey = `user_${cred.appUserEmail}`;
-        info(`Worker ${WORKER_ID}: USER SMTP → ${claimed.to}`);
+        const versionTs = cred.updatedAt ? new Date(cred.updatedAt).getTime() : 0;
+        cacheKey = `user_${cred._id}_${cred.appUserEmail}_${versionTs}`;
+        info(`Worker ${WORKER_ID}: USER SMTP (${cred.appName}) → ${claimed.to}`);
       }
 
       const transporter = getTransporter(cfg, cacheKey);

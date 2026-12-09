@@ -4,7 +4,6 @@ import { info } from "../utils/logger.js";
 import { apiKeyAuth } from "../middleware/apiKeyAuth.js";
 import { internalSecretAuth } from "../middleware/internalSecretAuth.js";
 import { getWorker } from "../workers/worker.js";
-
 import EmailTemplate from "../models/EmailTemplate.js";
 import { renderDbTemplate } from "../utils/renderDbTemplate.js";
 
@@ -15,7 +14,7 @@ function wakeWorker() {
     setImmediate(() => {
       getWorker()
         .tick()
-        .catch((e) => {});
+        .catch(() => {});
       setTimeout(() => getWorker().logCacheSize(), 0);
     });
   } catch {}
@@ -25,17 +24,16 @@ router.post("/send", async (req, res) => {
   try {
     const isInternal = internalSecretAuth(req);
 
-    // INTERNAL REQUEST FROM YOUR BACKEND
     if (isInternal) {
       req.fromEmail = process.env.SMTP_RELAY_USER;
       req.fromUserId = null;
+      req.appCredential = null;
       req.isSystem = true;
     } else {
-      // EXTERNAL USER → must pass API key auth
       await new Promise((resolve, reject) => {
         apiKeyAuth(req, res, (err) => (err ? reject(err) : resolve()));
       });
-
+      if (res.headersSent) return;
       req.isSystem = false;
     }
 
@@ -44,8 +42,9 @@ router.post("/send", async (req, res) => {
     const from = req.fromEmail;
     const user = req.fromUserId;
 
-    if (!from || !to)
+    if (!from || !to) {
       return res.status(400).json({ error: "from and to required" });
+    }
 
     if (templateId) {
       const tpl = await EmailTemplate.findOne({
@@ -58,7 +57,7 @@ router.post("/send", async (req, res) => {
       }
 
       const rendered = renderDbTemplate(tpl, variables);
-      subject = rendered.subject;
+      subject = subject || rendered.subject;
       html = rendered.html;
     }
 
@@ -68,24 +67,38 @@ router.post("/send", async (req, res) => {
       subject,
       text,
       html,
+      appCredential: req.appCredential?._id || null,
       meta: {
         ...(meta || {}),
-        ...(req.apiKey ? { apiKeyId: req.apiKey._id.toString(), apiKeyName: req.apiKey.name || "Unnamed key" } : {}),
+        ...(templateId ? { templateId } : {}),
+        ...(req.apiKey
+          ? {
+              apiKeyId: req.apiKey._id.toString(),
+              apiKeyName: req.apiKey.name || "Unnamed key",
+            }
+          : {}),
+        ...(req.appCredential
+          ? {
+              appCredentialId: req.appCredential._id.toString(),
+              appName: req.appCredential.appName,
+              appUserEmail: req.appCredential.appUserEmail,
+            }
+          : {}),
         queuedAt: new Date().toISOString(),
       },
       events: [{ status: "queued", at: new Date() }],
       user,
-      isSystem: req.isSystem, // IMPORTANT
+      isSystem: req.isSystem,
     });
 
     info("Queued email id:", email._id);
 
     wakeWorker();
 
-    res.status(201).json({ success: true, id: email._id });
+    return res.status(201).json({ success: true, id: email._id });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: "Failed to queue email" });
+    return res.status(500).json({ error: "Failed to queue email" });
   }
 });
 
@@ -94,40 +107,39 @@ router.get("/status/:id", async (req, res) => {
     res.set("Cache-Control", "no-store");
     const e = await Email.findById(req.params.id).lean();
     if (!e) return res.status(404).json({ error: "not found" });
-    res.json(e);
+    return res.json(e);
   } catch {
-    res.status(500).json({ error: "server error" });
+    return res.status(500).json({ error: "server error" });
   }
 });
 
 router.get("/status", async (req, res) => {
   try {
     const emails = await Email.find({ from: req.query.email }).lean();
-    if (!emails || emails.length === 0)
-      return res
-        .status(404)
-        .json({ error: "No emails found for this address" });
-    res.json(emails);
+    if (!emails || emails.length === 0) {
+      return res.status(404).json({ error: "No emails found for this address" });
+    }
+    return res.json(emails);
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: "Server error" });
+    return res.status(500).json({ error: "Server error" });
   }
 });
 
 router.get("/emails", async (req, res) => {
   try {
-    const limit = parseInt(req.query.limit) || 50;
+    const limit = parseInt(req.query.limit, 10) || 50;
     const emails = await Email.find({})
       .sort({ createdAt: -1 })
       .limit(limit)
       .lean()
       .select(
-        "_id from to subject status attempts lastError createdAt updatedAt",
+        "_id from to subject status attempts lastError createdAt updatedAt"
       );
-    res.json({ success: true, emails });
+    return res.json({ success: true, emails });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: "Failed to fetch logs" });
+    return res.status(500).json({ error: "Failed to fetch logs" });
   }
 });
 

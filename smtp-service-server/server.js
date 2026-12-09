@@ -38,8 +38,18 @@ app.use(`${API_PREFIX}/email/events`, emailStatusLimiter);
 app.use(`${API_PREFIX}/email`, emailRoutes);
 app.use(`${API_PREFIX}/email`, emailEventsRoutes);
 
+import AppCredential from "./models/AppCredential.js";
+
 (async function bootstrap() {
   await connectDB(process.env.MONGO_URI);
+
+  // Drop legacy single-credential unique index if still present
+  try {
+    const indexes = await AppCredential.collection.indexes().catch(() => []);
+    if (indexes.some((i) => i.name === "createdBy_1" && i.unique)) {
+      await AppCredential.collection.dropIndex("createdBy_1");
+    }
+  } catch {}
 
   // start worker
   getWorker();
