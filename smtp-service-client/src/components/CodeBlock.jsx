@@ -1,62 +1,58 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Copy, Check, ChevronDown, ChevronUp } from "lucide-react";
-import { useTheme } from "../context/ThemeContext";
+import { IconCopy, IconCheck, IconChevronDown, IconChevronUp } from "@tabler/icons-react";
 import gsap from "gsap";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
-const CodeBlock = ({ code = "", language = "", id }) => {
+const CodeBlock = ({ code = "", language = "" }) => {
   const [isExpanded, setIsExpanded] = useState(false);
-  const { copiedCode, setCopiedCode } = useTheme();
+  const [copied, setCopied] = useState(false);
   const codeRef = useRef(null);
   const containerRef = useRef(null);
 
-  const copyToClipboard = async (text, id) => {
+  const copyToClipboard = async (text) => {
     try {
-      if (!navigator?.clipboard) throw new Error("Clipboard API not supported");
+      if (!navigator?.clipboard) throw new Error("Clipboard unavailable");
       await navigator.clipboard.writeText(text ?? "");
-      setCopiedCode(id);
-      setTimeout(() => setCopiedCode(null), 2000);
+      setCopied(true);
+      toast.success("Copied to clipboard");
+      setTimeout(() => setCopied(false), 2000);
     } catch (err) {
-      alert("Failed to copy: " + (err?.message || err));
+      toast.error(err?.message || "Failed to copy");
     }
   };
 
-  const COLLAPSED_HEIGHT = 200; // Height in pixels when collapsed
-
+  const COLLAPSED_HEIGHT = 200;
   const safeCode = typeof code === "string" ? code : String(code ?? "");
   const shouldShowToggle = safeCode.split("\n").length > 8;
 
   useEffect(() => {
-    if (!codeRef.current || !containerRef.current) return;
-
+    if (!codeRef.current || !containerRef.current || !shouldShowToggle) return;
     const fullHeight = codeRef.current.scrollHeight;
     gsap.to(containerRef.current, {
       height: isExpanded ? fullHeight : Math.min(COLLAPSED_HEIGHT, fullHeight),
-      duration: 0.4,
-      ease: "power2.inOut",
+      duration: 0.3,
+      ease: "power2.out",
     });
-  }, [isExpanded, safeCode]);
+  }, [isExpanded, safeCode, shouldShowToggle]);
 
   return (
-    <div className="relative group rounded-lg border border-border bg-muted/60 overflow-hidden my-3">
+    <div className="relative group rounded-lg border border-border bg-muted/50 overflow-hidden my-3">
       <div className="absolute top-2.5 right-2.5 flex gap-2 items-center z-10">
         {language && (
-          <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground px-1.5 py-0.5 rounded border border-border/50 bg-background/80">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground px-1.5 py-0.5 rounded border border-border bg-background/90">
             {language}
           </span>
         )}
         <Button
           variant="outline"
-          size="icon"
-          onClick={() => copyToClipboard(safeCode, id)}
-          className="h-7 w-7 rounded bg-background/80 border-border text-muted-foreground hover:text-foreground"
+          size="icon-sm"
+          onClick={() => copyToClipboard(safeCode)}
+          className="bg-background/90"
           title="Copy code"
+          aria-label="Copy code"
         >
-          {copiedCode === id ? (
-            <Check size={13} className="text-emerald-500" />
-          ) : (
-            <Copy size={13} />
-          )}
+          {copied ? <IconCheck className="size-3.5" /> : <IconCopy className="size-3.5" />}
         </Button>
       </div>
 
@@ -73,28 +69,31 @@ const CodeBlock = ({ code = "", language = "", id }) => {
         </pre>
 
         {shouldShowToggle && !isExpanded && (
-          <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-muted to-transparent pointer-events-none" />
+          <div className="absolute bottom-0 left-0 right-0 h-14 bg-gradient-to-t from-muted to-transparent pointer-events-none" />
         )}
       </div>
 
       {shouldShowToggle && (
-        <div className="border-t border-border px-4 py-2 bg-muted/40">
-          <button
+        <div className="border-t border-border px-4 py-2 bg-muted/30">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
             onClick={() => setIsExpanded(!isExpanded)}
-            className="text-xs text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1 font-mono cursor-pointer"
+            className="text-muted-foreground hover:text-foreground font-mono px-1"
           >
             {isExpanded ? (
               <>
-                <ChevronUp size={14} />
+                <IconChevronUp className="size-3.5" />
                 Collapse code
               </>
             ) : (
               <>
-                <ChevronDown size={14} />
+                <IconChevronDown className="size-3.5" />
                 Expand code
               </>
             )}
-          </button>
+          </Button>
         </div>
       )}
     </div>
