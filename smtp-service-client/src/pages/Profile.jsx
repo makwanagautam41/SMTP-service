@@ -1,402 +1,418 @@
-import React, { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "motion/react";
-import { Link } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import React, { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
-  User,
-  Mail,
-  LayoutDashboard,
-  LogOut,
-  ShieldCheck,
-  KeyRound,
-  LockKeyhole,
-  ArrowUpRight,
-  ChevronRight,
-  X,
-} from "lucide-react";
+  IconCheck,
+  IconLayoutDashboard,
+  IconLoader2,
+  IconLogout,
+  IconMail,
+  IconPencil,
+  IconShieldCheck,
+  IconUser,
+} from "@tabler/icons-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  InputOTP,
+  InputOTPGroup,
+  InputOTPSeparator,
+  InputOTPSlot,
+} from "@/components/ui/input-otp";
 import PageHeader from "@/components/site/page-header";
-import ApiKeys from "./ApiKeys";
-import AppCredentials from "./AppCredentials";
+import { ErrorState, PageLoadingSkeleton } from "@/components/shared/StateViews";
+import {
+  useLogoutMutation,
+  useRequestEmailOtpMutation,
+  useSessionQuery,
+  useUpdateProfileMutation,
+  useVerifyEmailOtpMutation,
+} from "@/hooks/useAuthQueries";
 
-function AccountDetails({ user }) {
-  return (
-    <Card className="shadow-xs">
-      <CardHeader>
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <CardTitle className="text-base font-semibold">Account details</CardTitle>
-            <CardDescription>Your verified sending identity and account credentials.</CardDescription>
-          </div>
-          <ShieldCheck className="text-emerald-500 shrink-0" size={22} />
-        </div>
-      </CardHeader>
-      <CardContent className="grid gap-3 sm:grid-cols-2">
-        <div className="p-4 rounded-lg border border-border bg-muted/30">
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <User size={15} />
-            <span className="font-mono text-[10px] uppercase tracking-wider font-semibold">Full name</span>
-          </div>
-          <p className="font-semibold text-sm text-foreground mt-2">{user.name || "—"}</p>
-        </div>
-
-        <div className="p-4 rounded-lg border border-border bg-muted/30">
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <Mail size={15} />
-            <span className="font-mono text-[10px] uppercase tracking-wider font-semibold">Email address</span>
-          </div>
-          <p className="font-semibold text-sm text-foreground mt-2 break-all">{user.email || "—"}</p>
-        </div>
-
-        <p className="sm:col-span-2 text-xs text-muted-foreground mt-1">
-          Your account is verified and ready to dispatch live messages.
-        </p>
-      </CardContent>
-    </Card>
-  );
-}
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function Profile() {
-  const { user, loading, handleLogout } = useAuth();
-  const [activeSection, setActiveSection] = useState("account");
-  const [mobileOpenSection, setMobileOpenSection] = useState(null);
+  const navigate = useNavigate();
+  const { data: user, isLoading, isError, refetch, isFetching } = useSessionQuery();
+  const updateProfileMutation = useUpdateProfileMutation();
+  const requestOtpMutation = useRequestEmailOtpMutation();
+  const verifyOtpMutation = useVerifyEmailOtpMutation();
+  const logoutMutation = useLogoutMutation();
 
-  // Lock body scroll when mobile popup is open
+  const [nameInput, setNameInput] = useState("");
+  const [emailDialogOpen, setEmailDialogOpen] = useState(false);
+  const [emailStep, setEmailStep] = useState("request"); // "request" | "verify"
+  const [newEmail, setNewEmail] = useState("");
+  const [otp, setOtp] = useState("");
+  const [cooldown, setCooldown] = useState(0);
+
   useEffect(() => {
-    if (mobileOpenSection) {
-      const originalOverflow = document.body.style.overflow;
-      document.body.style.overflow = "hidden";
-      return () => {
-        document.body.style.overflow = originalOverflow;
-      };
+    if (user?.name) {
+      setNameInput(user.name);
     }
-  }, [mobileOpenSection]);
+  }, [user?.name]);
 
-  // Handle ESC key to dismiss mobile popup
   useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape") {
-        setMobileOpenSection(null);
-      }
-    };
-    if (mobileOpenSection) {
-      window.addEventListener("keydown", handleKeyDown);
-      return () => window.removeEventListener("keydown", handleKeyDown);
-    }
-  }, [mobileOpenSection]);
+    if (cooldown <= 0) return;
+    const timer = setInterval(() => {
+      setCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldown]);
 
-  if (loading) {
+  if (isLoading) {
+    return <PageLoadingSkeleton />;
+  }
+
+  if (isError || !user) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <p className="animate-pulse text-sm text-muted-foreground">Loading profile…</p>
+      <div className="mx-auto w-full max-w-4xl px-4 sm:px-6 lg:px-8 py-10">
+        <ErrorState
+          title="Unable to load profile"
+          description="We could not retrieve your account information."
+          onRetry={refetch}
+          retrying={isFetching}
+        />
       </div>
     );
   }
 
-  if (!user) {
-    return (
-      <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-background px-4">
-        <Card className="p-8 text-center max-w-sm">
-          <p className="text-sm text-muted-foreground mb-4">You are not logged in.</p>
-          <Button asChild size="sm">
-            <Link to="/login">Sign in</Link>
-          </Button>
-        </Card>
-      </div>
-    );
-  }
+  const handleSaveName = async (e) => {
+    e.preventDefault();
+    const trimmed = nameInput.trim();
+    if (trimmed.length < 2) {
+      toast.error("Name must be at least 2 characters.");
+      return;
+    }
+    if (trimmed === user.name) {
+      toast.info("No changes to save.");
+      return;
+    }
+    await updateProfileMutation.mutateAsync({ name: trimmed });
+  };
 
-  const sections = [
-    {
-      id: "account",
-      label: "Account",
-      description: "Personal details",
-      icon: User,
-      panel: <AccountDetails user={user} />,
-    },
-    {
-      id: "api-keys",
-      label: "API keys",
-      description: "Access and usage",
-      icon: KeyRound,
-      panel: (
-        <div className="rounded-lg border border-border bg-card p-4 sm:p-6 shadow-xs">
-          <ApiKeys embedded />
-        </div>
-      ),
-    },
-    {
-      id: "smtp-credentials",
-      label: "SMTP credentials",
-      description: "Sending identity",
-      icon: LockKeyhole,
-      panel: (
-        <div className="rounded-lg border border-border bg-card p-4 sm:p-6 shadow-xs">
-          <AppCredentials embedded />
-        </div>
-      ),
-    },
-  ];
+  const openEmailChangeDialog = () => {
+    setEmailStep("request");
+    setNewEmail("");
+    setOtp("");
+    setEmailDialogOpen(true);
+  };
 
-  // Mobile other options: exclude "account" since profile details are already directly visible
-  const mobileOtherOptions = sections.filter((s) => s.id !== "account");
-  const activeMobileConfig = sections.find((s) => s.id === mobileOpenSection);
-  const currentSection = sections.find((s) => s.id === activeSection) || sections[0];
+  const handleSendOtp = async (e) => {
+    e?.preventDefault();
+    const trimmed = newEmail.trim().toLowerCase();
+    if (!EMAIL_PATTERN.test(trimmed)) {
+      toast.error("Enter a valid email address.");
+      return;
+    }
+    if (trimmed === user.email?.toLowerCase()) {
+      toast.error("New email must be different from your current email.");
+      return;
+    }
+    await requestOtpMutation.mutateAsync(trimmed);
+    setEmailStep("verify");
+    setOtp("");
+    setCooldown(60);
+  };
+
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault();
+    if (otp.length !== 6) {
+      toast.error("Enter the 6-digit verification code.");
+      return;
+    }
+    await verifyOtpMutation.mutateAsync(otp);
+    setEmailDialogOpen(false);
+  };
+
+  const handleSignOut = async () => {
+    await logoutMutation.mutateAsync();
+    navigate("/");
+  };
 
   return (
     <main className="min-h-screen bg-background text-foreground">
       <PageHeader
-        eyebrow="Workspace settings"
-        title="Profile & Settings"
-        description="Manage your account profile, API access keys, and SMTP credentials in one place."
-      />
-
-      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8 py-8">
-        {/* =========================================================================
-            MOBILE VIEW (lg:hidden):
-            - Profile / Account details are directly visible on the page (no redundant
-              "Profile" option button).
-            - Other options ("API keys", "SMTP credentials") open a smooth bottom sheet
-              popup with spring animation.
-            ========================================================================= */}
-        <div className="block lg:hidden space-y-6">
-          {/* User profile lockup */}
-          <div className="p-4 rounded-xl border border-border bg-card shadow-xs flex items-center gap-4">
-            <div className="w-14 h-14 rounded-xl bg-foreground text-background flex items-center justify-center font-bold text-xl shrink-0 overflow-hidden">
-              {user.profilePic ? (
-                <img src={user.profilePic} alt={user.name} className="w-full h-full object-cover" />
-              ) : (
-                user.name?.charAt(0)?.toUpperCase() || "U"
-              )}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <h2 className="font-semibold text-base text-foreground truncate">{user.name}</h2>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-medium bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  Verified
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground truncate font-mono mt-0.5">{user.email}</p>
-            </div>
-          </div>
-
-          {/* Account Details - visible directly */}
-          <AccountDetails user={user} />
-
-          {/* Other Options (API Keys, SMTP Credentials) - open smooth bottom popup */}
-          <div className="space-y-2.5">
-            <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground px-1">
-              Settings &amp; Credentials
-            </p>
-            <div className="grid gap-2.5">
-              {mobileOtherOptions.map(({ id, label, description, icon: Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setMobileOpenSection(id)}
-                  className="w-full text-left p-3.5 rounded-xl border border-border bg-card shadow-xs hover:border-foreground/30 active:scale-[0.99] transition-all flex items-center justify-between gap-3 cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-lg bg-muted flex items-center justify-center text-foreground shrink-0 border border-border">
-                      <Icon size={16} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="font-semibold text-sm text-foreground leading-tight">{label}</p>
-                      <p className="text-xs text-muted-foreground mt-0.5 truncate">{description}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1 text-xs text-muted-foreground shrink-0">
-                    <span className="font-mono text-[11px]">Manage</span>
-                    <ChevronRight size={15} />
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Mobile Bottom Navigation & Actions */}
-          <div className="pt-2 space-y-2">
-            <Button asChild variant="outline" className="w-full justify-center gap-2">
+        eyebrow="Account"
+        title="Profile & Identity"
+        description="Review and update your personal details. Email changes are protected by one-time code verification."
+        actions={
+          <div className="flex items-center gap-2">
+            <Button asChild variant="outline" size="sm" className="gap-1.5">
               <Link to="/dashboard">
-                <LayoutDashboard size={14} /> Go to Dashboard
+                <IconLayoutDashboard className="size-4" /> Dashboard
               </Link>
             </Button>
             <Button
-              variant="ghost"
-              onClick={handleLogout}
-              className="w-full justify-center gap-2 text-xs text-muted-foreground hover:text-destructive"
+              variant="outline"
+              size="sm"
+              onClick={handleSignOut}
+              disabled={logoutMutation.isPending}
+              className="gap-1.5 text-destructive hover:text-destructive"
             >
-              <LogOut size={14} /> Sign out
+              {logoutMutation.isPending ? (
+                <IconLoader2 className="size-4 animate-spin" />
+              ) : (
+                <IconLogout className="size-4" />
+              )}
+              Sign out
             </Button>
           </div>
-        </div>
+        }
+      />
 
-        {/* =========================================================================
-            DESKTOP VIEW (hidden lg:grid):
-            - Kept exactly as it is: sidebar with all 3 options + right content pane
-            ========================================================================= */}
-        <div className="hidden lg:grid lg:grid-cols-[260px_minmax(0,1fr)] gap-8 items-start">
-          {/* Sidebar */}
-          <aside className="rounded-lg border border-border bg-card p-4 shadow-xs lg:sticky lg:top-20 space-y-4">
-            {/* User lockup */}
-            <div className="p-4 rounded-md border border-border bg-muted/40">
-              <div className="w-12 h-12 rounded-lg bg-foreground text-background flex items-center justify-center font-bold text-lg mb-3">
-                {user.profilePic ? (
-                  <img src={user.profilePic} alt={user.name} className="w-full h-full object-cover rounded-lg" />
-                ) : (
-                  user.name?.charAt(0)?.toUpperCase() || "U"
-                )}
+      <div className="mx-auto w-full max-w-4xl px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        {/* Account Overview Card */}
+        <Card className="shadow-xs">
+          <CardContent className="pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-4 min-w-0">
+              <div className="size-12 rounded-lg bg-foreground text-background flex items-center justify-center font-semibold text-lg shrink-0">
+                {user.name?.charAt(0)?.toUpperCase() || "U"}
               </div>
-              <h2 className="font-semibold text-sm text-foreground truncate">{user.name}</h2>
-              <p className="text-xs text-muted-foreground truncate font-mono mt-0.5">{user.email}</p>
-              <div className="inline-flex items-center gap-1.5 mt-2.5 text-[11px] text-muted-foreground font-mono">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                Verified account
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="font-semibold text-base text-foreground truncate">
+                    {user.name}
+                  </h2>
+                  <Badge variant="outline" className="gap-1 font-mono text-[10px]">
+                    <IconShieldCheck className="size-3" />
+                    Verified
+                  </Badge>
+                </div>
+                <p className="text-xs font-mono text-muted-foreground truncate mt-0.5">
+                  {user.email}
+                </p>
               </div>
             </div>
 
-            {/* Nav links */}
-            <nav aria-label="Profile settings" className="space-y-1">
-              <p className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground px-2 py-1">
-                Settings
-              </p>
-              {sections.map(({ id, label, description, icon: Icon }) => {
-                const isSelected = currentSection.id === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setActiveSection(id)}
-                    className={`w-full text-left p-2.5 rounded-md text-xs font-medium flex items-center justify-between transition-colors cursor-pointer ${
-                      isSelected
-                        ? "bg-foreground text-background"
-                        : "text-foreground hover:bg-muted"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <Icon size={15} />
-                      <div>
-                        <p className="leading-tight font-semibold">{label}</p>
-                        <p className={`text-[10px] ${isSelected ? "text-background/70" : "text-muted-foreground"}`}>
-                          {description}
-                        </p>
-                      </div>
-                    </div>
-                    <ArrowUpRight size={13} className={isSelected ? "text-background/70" : "text-muted-foreground"} />
-                  </button>
-                );
-              })}
-            </nav>
+            {user.createdAt && (
+              <div className="text-xs text-muted-foreground font-mono shrink-0">
+                Member since {new Date(user.createdAt).toLocaleDateString()}
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
-            <Separator />
+        {/* Editable Name Card */}
+        <Card className="shadow-xs">
+          <CardHeader>
+            <CardTitle className="text-base font-semibold flex items-center gap-2">
+              <IconUser className="size-4 text-muted-foreground" />
+              Personal Information
+            </CardTitle>
+            <CardDescription>
+              Update the display name shown across your templates and workspace.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleSaveName} className="space-y-4">
+              <div className="space-y-1.5 max-w-md">
+                <Label htmlFor="profile-name">Full name</Label>
+                <Input
+                  id="profile-name"
+                  value={nameInput}
+                  onChange={(e) => setNameInput(e.target.value)}
+                  placeholder="Your name"
+                  required
+                  minLength={2}
+                  maxLength={80}
+                />
+              </div>
 
-            {/* Bottom actions */}
-            <div className="space-y-1 pt-1">
-              <Button asChild variant="ghost" size="sm" className="w-full justify-start gap-2 text-xs text-muted-foreground hover:text-foreground">
-                <Link to="/dashboard">
-                  <LayoutDashboard size={14} /> Dashboard
-                </Link>
-              </Button>
               <Button
-                variant="ghost"
+                type="submit"
                 size="sm"
-                onClick={handleLogout}
-                className="w-full justify-start gap-2 text-xs text-muted-foreground hover:text-destructive"
+                disabled={updateProfileMutation.isPending || nameInput.trim() === user.name}
+                className="gap-1.5"
               >
-                <LogOut size={14} /> Sign out
+                {updateProfileMutation.isPending ? (
+                  <IconLoader2 className="size-4 animate-spin" />
+                ) : (
+                  <IconCheck className="size-4" />
+                )}
+                {updateProfileMutation.isPending ? "Saving..." : "Save changes"}
               </Button>
-            </div>
-          </aside>
+            </form>
+          </CardContent>
+        </Card>
 
-          {/* Main content pane */}
-          <div className="min-w-0 space-y-4">
-            <div className="pb-3 border-b border-border">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                Workspace / Settings
-              </span>
-              <h2 className="text-xl font-semibold tracking-tight text-foreground mt-1">
-                {currentSection.label}
-              </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {currentSection.description}
-              </p>
+        {/* Email Security Card */}
+        <Card className="shadow-xs">
+          <CardHeader>
+            <CardTitle className="text-base font-semibold flex items-center gap-2">
+              <IconMail className="size-4 text-muted-foreground" />
+              Primary Email Address
+            </CardTitle>
+            <CardDescription>
+              Used for signing in and security notices. Changing your email requires OTP verification.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="p-3 rounded-lg border border-border bg-muted/40 font-mono text-sm text-foreground flex-1 min-w-0 truncate">
+              {user.email}
             </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={openEmailChangeDialog}
+              className="gap-1.5 shrink-0"
+            >
+              <IconPencil className="size-4" />
+              Change email
+            </Button>
+          </CardContent>
+        </Card>
 
-            {currentSection.panel}
+        <Separator />
+
+        {/* Session Actions */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-lg border border-border bg-card p-5">
+          <div>
+            <h3 className="text-sm font-semibold text-foreground">Session</h3>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Sign out from your current browser session.
+            </p>
           </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleSignOut}
+            disabled={logoutMutation.isPending}
+            className="gap-1.5 text-destructive hover:text-destructive self-start sm:self-center"
+          >
+            {logoutMutation.isPending ? (
+              <IconLoader2 className="size-4 animate-spin" />
+            ) : (
+              <IconLogout className="size-4" />
+            )}
+            Sign out
+          </Button>
         </div>
       </div>
 
-      {/* =========================================================================
-          MOBILE BOTTOM POPUP DRAWER (Smooth animated bottom sheet)
-          ========================================================================= */}
-      <AnimatePresence>
-        {mobileOpenSection && activeMobileConfig && (
-          <div className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end">
-            {/* Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-              onClick={() => setMobileOpenSection(null)}
-              className="fixed inset-0 bg-black/60 backdrop-blur-xs"
-              aria-hidden="true"
-            />
+      {/* Email Change + Input OTP Dialog */}
+      <Dialog open={emailDialogOpen} onOpenChange={setEmailDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {emailStep === "request" ? "Change email address" : "Verify your new email"}
+            </DialogTitle>
+            <DialogDescription>
+              {emailStep === "request"
+                ? "We will send a 6-digit verification code to your new email address before saving."
+                : `Enter the 6-digit code sent to ${newEmail}. It expires in 10 minutes.`}
+            </DialogDescription>
+          </DialogHeader>
 
-            {/* Bottom Sheet Drawer */}
-            <motion.div
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ type: "spring", damping: 30, stiffness: 320 }}
-              className="relative z-10 w-full max-h-[88vh] rounded-t-2xl border-t border-border bg-background shadow-2xl flex flex-col overflow-hidden"
-              role="dialog"
-              aria-modal="true"
-              aria-label={activeMobileConfig.label}
-            >
-              {/* Grab / drag handle */}
-              <div className="pt-3 pb-1 flex justify-center cursor-grab active:cursor-grabbing">
-                <div className="w-10 h-1.5 rounded-full bg-muted-foreground/30" />
+          {emailStep === "request" ? (
+            <form onSubmit={handleSendOtp} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="new-email-input">New email address</Label>
+                <Input
+                  id="new-email-input"
+                  type="email"
+                  placeholder="new-address@company.com"
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  required
+                  autoFocus
+                />
               </div>
 
-              {/* Popup Header */}
-              <div className="px-5 py-3 border-b border-border flex items-center justify-between shrink-0">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-md bg-muted flex items-center justify-center text-foreground border border-border shrink-0">
-                    <activeMobileConfig.icon size={16} />
-                  </div>
-                  <div className="min-w-0">
-                    <h3 className="font-semibold text-sm text-foreground truncate">
-                      {activeMobileConfig.label}
-                    </h3>
-                    <p className="text-xs text-muted-foreground truncate">
-                      {activeMobileConfig.description}
-                    </p>
-                  </div>
-                </div>
+              <DialogFooter>
                 <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => setMobileOpenSection(null)}
-                  className="h-8 w-8 rounded-full text-muted-foreground hover:text-foreground shrink-0"
-                  aria-label="Close sheet"
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEmailDialogOpen(false)}
                 >
-                  <X size={16} />
+                  Cancel
                 </Button>
+                <Button type="submit" disabled={requestOtpMutation.isPending} className="gap-1.5">
+                  {requestOtpMutation.isPending && (
+                    <IconLoader2 className="size-4 animate-spin" />
+                  )}
+                  Send verification code
+                </Button>
+              </DialogFooter>
+            </form>
+          ) : (
+            <form onSubmit={handleVerifyOtp} className="space-y-5">
+              <div className="flex flex-col items-center gap-3 py-2">
+                <InputOTP
+                  maxLength={6}
+                  value={otp}
+                  onChange={setOtp}
+                  disabled={verifyOtpMutation.isPending}
+                >
+                  <InputOTPGroup>
+                    <InputOTPSlot index={0} />
+                    <InputOTPSlot index={1} />
+                    <InputOTPSlot index={2} />
+                  </InputOTPGroup>
+                  <InputOTPSeparator />
+                  <InputOTPGroup>
+                    <InputOTPSlot index={3} />
+                    <InputOTPSlot index={4} />
+                    <InputOTPSlot index={5} />
+                  </InputOTPGroup>
+                </InputOTP>
+
+                <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                  <button
+                    type="button"
+                    disabled={cooldown > 0 || requestOtpMutation.isPending}
+                    onClick={handleSendOtp}
+                    className="underline disabled:no-underline disabled:opacity-50 cursor-pointer"
+                  >
+                    {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend code"}
+                  </button>
+                  <span>·</span>
+                  <button
+                    type="button"
+                    onClick={() => setEmailStep("request")}
+                    className="underline cursor-pointer"
+                  >
+                    Change email
+                  </button>
+                </div>
               </div>
 
-              {/* Popup Content */}
-              <div className="p-4 overflow-y-auto flex-1 overscroll-contain">
-                {activeMobileConfig.panel}
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setEmailDialogOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={otp.length !== 6 || verifyOtpMutation.isPending}
+                  className="gap-1.5"
+                >
+                  {verifyOtpMutation.isPending && (
+                    <IconLoader2 className="size-4 animate-spin" />
+                  )}
+                  Verify &amp; save email
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }
