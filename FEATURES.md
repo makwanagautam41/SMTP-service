@@ -17,6 +17,7 @@
 - Updated Docs page (`src/pages/Documentations.jsx`, `src/mockData/docsData.js`) to full-width layout with accurate `useScrollSpy` sticky-offset highlighting, clean `SMTPLite` production copy, shadcn `Table`/`Alert`/`Tabs`, and `@tabler/icons-react` (zero emojis).
 - Rebuilt Profile page (`src/pages/Profile.jsx`): removed API Keys & App Credentials, added editable user details, Sign Out action, and `InputOTP` email change verification dialog backed by OTP endpoints.
 - Built multi-credential App Credentials page (`src/pages/AppCredentials.jsx`) using TanStack Query, shared `DropdownMenu`, create/edit `Dialog`, `ConfirmAlertDialog`, and loading/empty/error states.
+- Rebuilt API Keys page (`src/pages/ApiKeys.jsx`) with App Credential selection on create/edit, bound sender email display, fixed `active` badge, shared `DropdownMenu`, `Dialog`, and `ConfirmAlertDialog`.
 
 ## Remaining
 
@@ -26,7 +27,6 @@
 - [ ] Remove legacy React Contexts (`src/context/`) once remaining pages migrate to TanStack Query hooks
 
 ### Frontend Pages
-- [ ] API Keys page (`/apikeys`): select App Credential on create/edit, show bound credential/email on every key, fix `active` badge, shared `DropdownMenu` + `AlertDialog`
 - [ ] Templates page (`/email-template`): server-side `Pagination`, ownership-aware `DropdownMenu` (`Delete` for owner with confirmation, `Save to My Templates` for others with duplicate prevention & toast), prefetching
 - [ ] Template Builder (`/create-template`): clean production UI, TanStack Query integration, Tabler icons, `Progress` / toast states
 - [ ] Dashboard (`/dashboard`): responsive desktop & mobile layouts, comprehensive analytics widgets, delivery log `Dialog`, user-customizable widget visibility/order/layout persisted to backend
