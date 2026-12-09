@@ -83,7 +83,7 @@ export const listApiKeys = async (req, res) => {
       .lean();
 
     return sendWithEtag(req, res, apiKeys, {
-      cacheControl: "private, max-age=15, stale-while-revalidate=45",
+      cacheControl: "private, no-cache, must-revalidate",
     });
   } catch (err) {
     console.error("List API Keys Error:", err);

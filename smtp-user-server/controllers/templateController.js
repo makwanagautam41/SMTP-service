@@ -58,7 +58,7 @@ export const getMyEmailTemplates = async (req, res) => {
           hasPrevPage: page > 1,
         },
       },
-      { cacheControl: "private, max-age=15, stale-while-revalidate=30" }
+      { cacheControl: "private, no-cache, must-revalidate" }
     );
   } catch (err) {
     return res.status(500).json({
@@ -122,8 +122,9 @@ export const getPublicEmailTemplates = async (req, res) => {
     const viewerId = extractUserIdFromCookie(req);
     if (!viewerId) {
       return sendWithEtag(req, res, baseData, {
-        cacheControl: "public, max-age=30, stale-while-revalidate=60",
+        cacheControl: "public, no-cache, must-revalidate",
         etag: baseEntry.etag,
+        varyCookie: true,
       });
     }
 
@@ -156,7 +157,7 @@ export const getPublicEmailTemplates = async (req, res) => {
         templates: enrichedTemplates,
         pagination: baseData.pagination,
       },
-      { cacheControl: "private, max-age=10, stale-while-revalidate=20" }
+      { cacheControl: "private, no-cache, must-revalidate" }
     );
   } catch (err) {
     return res.status(500).json({

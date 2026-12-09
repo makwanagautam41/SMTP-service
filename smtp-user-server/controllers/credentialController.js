@@ -107,7 +107,7 @@ export const listAppCredentials = async (req, res) => {
       req,
       res,
       { credentials },
-      { cacheControl: "private, max-age=15, stale-while-revalidate=45" }
+      { cacheControl: "private, no-cache, must-revalidate" }
     );
   } catch (error) {
     console.error("List App Credentials Error:", error);

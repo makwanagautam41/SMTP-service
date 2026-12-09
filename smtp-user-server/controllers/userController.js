@@ -52,7 +52,7 @@ const sendTokenResponse = (user, res) => {
 
     return res
       .status(200)
-      .json({ success: true, user: { id: user._id, email: user.email } });
+      .json({ success: true, user: formatUserResponse(user) });
   } catch (err) {
     console.error("JWT Token Error:", err);
     return res.status(500).json({
@@ -234,7 +234,7 @@ export const getUserDetails = async (req, res) => {
     if (!user) return res.status(404).json({ message: "User not found" });
 
     return sendWithEtag(req, res, formatUserResponse(user), {
-      cacheControl: "private, max-age=30, stale-while-revalidate=60",
+      cacheControl: "no-store",
     });
   } catch (err) {
     console.error("Get User Error:", err);

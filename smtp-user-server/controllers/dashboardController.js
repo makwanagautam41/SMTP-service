@@ -54,7 +54,7 @@ export const getUserDashboard = async (req, res) => {
     const cached = serverCache.get(cacheKey);
     if (cached) {
       return sendWithEtag(req, res, cached.value, {
-        cacheControl: "private, max-age=10, stale-while-revalidate=20",
+        cacheControl: "private, no-cache, must-revalidate",
         etag: cached.etag,
       });
     }
@@ -342,7 +342,7 @@ export const getUserDashboard = async (req, res) => {
 
     const entry = serverCache.set(cacheKey, payload, 15000);
     return sendWithEtag(req, res, payload, {
-      cacheControl: "private, max-age=10, stale-while-revalidate=20",
+      cacheControl: "private, no-cache, must-revalidate",
       etag: entry.etag,
     });
   } catch (err) {

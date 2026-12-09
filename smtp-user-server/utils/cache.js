@@ -53,7 +53,21 @@ class MemoryCache {
 
 export const serverCache = new MemoryCache();
 
-export function sendWithEtag(req, res, payload, { cacheControl = "private, max-age=10, stale-while-revalidate=20", etag } = {}) {
+export function sendWithEtag(
+  req,
+  res,
+  payload,
+  { cacheControl = "private, no-cache, must-revalidate", etag, varyCookie = true } = {}
+) {
+  if (varyCookie) {
+    res.set("Vary", "Cookie");
+  }
+  res.set("Cache-Control", cacheControl);
+
+  if (cacheControl.includes("no-store")) {
+    return res.json(payload);
+  }
+
   const computedEtag =
     etag ||
     `"${crypto
@@ -61,7 +75,6 @@ export function sendWithEtag(req, res, payload, { cacheControl = "private, max-a
       .update(JSON.stringify(payload))
       .digest("hex")}"`;
 
-  res.set("Cache-Control", cacheControl);
   res.set("ETag", computedEtag);
 
   if (req.headers["if-none-match"] === computedEtag) {
