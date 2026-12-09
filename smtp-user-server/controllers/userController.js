@@ -1,20 +1,43 @@
 import User from "../models/User.js";
-import mongoose from "mongoose";
-import ApiKey from "../models/ApiKey.js";
-import AppCredential from "../models/AppCredential.js";
-import Email from "../models/Email.js";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
-import { encrypt, decrypt } from "../utils/encryption.util.js";
 import { sendEmail } from "../utils/email.util.js";
-import EmailTemplate from "../models/EmailTemplate.js";
+import { mergeDashboardPreferences } from "../utils/dashboardWidgets.js";
+import { serverCache, sendWithEtag } from "../utils/cache.js";
+
+export * from "./credentialController.js";
+export * from "./apiKeyController.js";
+export * from "./templateController.js";
+export * from "./dashboardController.js";
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const OTP_TTL_MS = 10 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
+
+const formatUserResponse = (userDoc) => {
+  if (!userDoc) return null;
+  const obj = typeof userDoc.toObject === "function" ? userDoc.toObject() : { ...userDoc };
+  delete obj.password;
+  delete obj.verificationToken;
+  delete obj.resetPasswordToken;
+  delete obj.resetPasswordExpires;
+  delete obj.pendingEmail;
+  delete obj.pendingEmailOtpHash;
+  delete obj.pendingEmailOtpExpires;
+  delete obj.pendingEmailOtpAttempts;
+  delete obj.pendingEmailOtpSentAt;
+  obj.dashboardPreferences = mergeDashboardPreferences(obj.dashboardPreferences);
+  return obj;
+};
 
 // Helper: Send token in cookie
 const sendTokenResponse = (user, res) => {
   try {
-    if (!process.env.JWT_SECRET)
+    if (!process.env.JWT_SECRET) {
       throw new Error("JWT_SECRET is not defined in .env");
+    }
 
     const token = jwt.sign({ id: user._id }, process.env.JWT_SECRET, {
       expiresIn: "7d",
@@ -27,30 +50,33 @@ const sendTokenResponse = (user, res) => {
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
-    res
+    return res
       .status(200)
       .json({ success: true, user: { id: user._id, email: user.email } });
   } catch (err) {
     console.error("JWT Token Error:", err);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Failed to generate authentication token",
     });
   }
 };
 
-// USER CONTROLLERS //
-
 // REGISTER USER
 export const registerUser = async (req, res) => {
   try {
-    const { name, email, password } = req.body;
-    if (!name || !email || !password)
+    const name = String(req.body?.name || "").trim();
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const password = req.body?.password;
+
+    if (!name || !email || !password) {
       return res.status(400).json({ message: "All fields are required" });
+    }
 
     const existing = await User.findOne({ email }).catch(() => null);
-    if (existing)
+    if (existing) {
       return res.status(400).json({ message: "Email already registered" });
+    }
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
@@ -73,21 +99,16 @@ export const registerUser = async (req, res) => {
     ).replace(/\/+$/, "")}/verify/${rawToken}`;
 
     const html = `
-      <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Helvetica,Arial,sans-serif;background:#f6f7fb;padding:24px;color:#111;">
-        <div style="max-width:640px;margin:auto;background:#ffffff;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.06);overflow:hidden">
-          <div style="background:#0f172a;color:#ffffff;padding:16px 20px;font-weight:700">Verify your email</div>
+      <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:#fafafa;padding:24px;color:#111;">
+        <div style="max-width:600px;margin:auto;background:#ffffff;border:1px solid #eaeaea;border-radius:10px;overflow:hidden">
+          <div style="background:#0a0a0a;color:#ffffff;padding:16px 20px;font-weight:600">Verify your email</div>
           <div style="padding:22px 20px;line-height:1.6">
-            <h2 style="margin:0 0 8px;font-size:20px;color:#0f172a;">Hello ${name},</h2>
-            <p>Thank you for registering. Please confirm your email address to activate your account.</p>
+            <h2 style="margin:0 0 8px;font-size:18px;color:#0a0a0a;">Hello ${name},</h2>
+            <p>Thank you for registering with SMTPLite. Please confirm your email address to activate your account.</p>
             <p style="margin:18px 0">
-              <a href="${verifyUrl}" style="background:#4f46e5;color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:8px;display:inline-block">Confirm email</a>
+              <a href="${verifyUrl}" style="background:#0a0a0a;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px;display:inline-block;font-weight:500">Confirm email</a>
             </p>
-            <p>If the button does not work, copy and paste this link into your browser:</p>
-            <p style="word-break:break-all;color:#334155">${verifyUrl}</p>
-            <p style="margin-top:20px;color:#475569;font-size:14px">If you did not create this account, you can ignore this message.</p>
-          </div>
-          <div style="background:#f8fafc;color:#64748b;padding:12px 20px;font-size:12px;text-align:center">
-            This message was sent automatically. Please do not reply.
+            <p style="font-size:13px;color:#525252">Or copy and paste this link: <span style="word-break:break-all">${verifyUrl}</span></p>
           </div>
         </div>
       </div>
@@ -96,11 +117,11 @@ export const registerUser = async (req, res) => {
     const sendResp = await sendEmail(
       {
         to: email,
-        subject: "Verify your email",
+        subject: "Verify your SMTPLite account",
         html,
         from: process.env.SMTPLITE_RELAY_USER || undefined,
       },
-      { waitForStatus: true },
+      { waitForStatus: true }
     );
 
     const emailId = sendResp?.emailId || null;
@@ -142,7 +163,6 @@ export const verifyUser = async (req, res) => {
     if (!token) return res.status(400).json({ message: "Token is required" });
 
     const hashedToken = crypto.createHash("sha256").update(token).digest("hex");
-
     const user = await User.findOne({ verificationToken: hashedToken });
 
     if (!user) {
@@ -157,19 +177,22 @@ export const verifyUser = async (req, res) => {
     user.verificationToken = null;
     await user.save();
 
-    res.json({ message: "Email verified successfully" });
+    return res.json({ message: "Email verified successfully" });
   } catch (err) {
     console.error("Verification Error:", err);
-    res.status(500).json({ message: "Server error: " + err.message });
+    return res.status(500).json({ message: "Server error: " + err.message });
   }
 };
 
 // LOGIN USER
 export const loginUser = async (req, res) => {
   try {
-    const { email, password } = req.body;
-    if (!email || !password)
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const password = req.body?.password;
+
+    if (!email || !password) {
       return res.status(400).json({ message: "Email and password required" });
+    }
 
     const user = await User.findOne({ email })
       .select("+password")
@@ -179,43 +202,277 @@ export const loginUser = async (req, res) => {
     const isMatch = await bcrypt
       .compare(password, user.password)
       .catch(() => false);
-    if (!isMatch)
+    if (!isMatch) {
       return res.status(400).json({ message: "Invalid credentials" });
+    }
 
-    if (!user.isVerified)
+    if (!user.isVerified) {
       return res
         .status(403)
         .json({ message: "Please verify your email first" });
+    }
 
     return sendTokenResponse(user, res);
-
-    // res.json({
-    //   message: "Login successful",
-    //   user: { id: user._id, name: user.name, email: user.email },
-    // });
   } catch (err) {
     console.error("Login Error:", err);
-    res.status(500).json({ message: "Server error: " + err.message });
+    return res.status(500).json({ message: "Server error: " + err.message });
   }
 };
 
 // GET USER DETAILS
 export const getUserDetails = async (req, res) => {
   try {
-    res.set("Cache-Control", "private, max-age=30, stale-while-revalidate=60");
-    if (!req.user || !req.user.id)
+    if (!req.user || !req.user.id) {
       return res.status(401).json({ message: "Not authenticated" });
+    }
 
     const user = await User.findById(req.user.id)
       .select("-password -verificationToken")
+      .lean()
       .catch(() => null);
 
     if (!user) return res.status(404).json({ message: "User not found" });
 
-    res.json(user);
+    return sendWithEtag(req, res, formatUserResponse(user), {
+      cacheControl: "private, max-age=30, stale-while-revalidate=60",
+    });
   } catch (err) {
     console.error("Get User Error:", err);
-    res.status(500).json({ message: "Server error: " + err.message });
+    return res.status(500).json({ message: "Server error: " + err.message });
+  }
+};
+
+// UPDATE PROFILE (non-sensitive fields like name)
+export const updateProfile = async (req, res) => {
+  try {
+    const name = String(req.body?.name || "").trim();
+    if (!name || name.length < 2) {
+      return res.status(400).json({
+        message: "Name must be at least 2 characters long",
+      });
+    }
+    if (name.length > 80) {
+      return res.status(400).json({
+        message: "Name cannot exceed 80 characters",
+      });
+    }
+
+    const updated = await User.findByIdAndUpdate(
+      req.user._id,
+      { $set: { name } },
+      { new: true, runValidators: true }
+    ).lean();
+
+    if (!updated) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    serverCache.invalidatePrefix("templates:");
+
+    return res.json(formatUserResponse(updated));
+  } catch (err) {
+    console.error("Update Profile Error:", err);
+    return res.status(500).json({ message: "Server error: " + err.message });
+  }
+};
+
+// REQUEST EMAIL CHANGE OTP
+export const requestEmailChangeOtp = async (req, res) => {
+  try {
+    const newEmail = String(req.body?.newEmail || "").trim().toLowerCase();
+
+    if (!EMAIL_PATTERN.test(newEmail)) {
+      return res.status(400).json({ message: "Please provide a valid email address" });
+    }
+
+    if (newEmail === req.user.email.toLowerCase()) {
+      return res.status(400).json({
+        message: "New email address must differ from your current email",
+      });
+    }
+
+    const existingUser = await User.findOne({ email: newEmail }).select("_id").lean();
+    if (existingUser) {
+      return res.status(409).json({
+        message: "This email address is already registered to another account",
+      });
+    }
+
+    const user = await User.findById(req.user._id).select(
+      "+pendingEmailOtpSentAt +pendingEmail +pendingEmailOtpHash"
+    );
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    if (user.pendingEmailOtpSentAt) {
+      const elapsed = Date.now() - new Date(user.pendingEmailOtpSentAt).getTime();
+      if (elapsed < OTP_RESEND_COOLDOWN_MS) {
+        const waitSec = Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsed) / 1000);
+        return res.status(429).json({
+          message: `Please wait ${waitSec}s before requesting another verification code`,
+        });
+      }
+    }
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const otpHash = crypto.createHash("sha256").update(otp).digest("hex");
+
+    user.pendingEmail = newEmail;
+    user.pendingEmailOtpHash = otpHash;
+    user.pendingEmailOtpExpires = new Date(Date.now() + OTP_TTL_MS);
+    user.pendingEmailOtpAttempts = 0;
+    user.pendingEmailOtpSentAt = new Date();
+    await user.save();
+
+    const html = `
+      <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:#fafafa;padding:24px;color:#111;">
+        <div style="max-width:560px;margin:auto;background:#ffffff;border:1px solid #eaeaea;border-radius:10px;overflow:hidden">
+          <div style="background:#0a0a0a;color:#ffffff;padding:16px 20px;font-weight:600">Email Change Verification</div>
+          <div style="padding:22px 20px;line-height:1.6">
+            <p>Hello ${user.name},</p>
+            <p>Use the verification code below to confirm changing your SMTPLite account email to <strong>${newEmail}</strong>:</p>
+            <div style="margin:20px 0;padding:16px;background:#f4f4f5;border:1px solid #e4e4e7;border-radius:8px;text-align:center;font-family:ui-monospace,monospace;font-size:28px;font-weight:700;letter-spacing:8px;color:#0a0a0a;">
+              ${otp}
+            </div>
+            <p style="font-size:13px;color:#525252">This code expires in 10 minutes. If you did not request this change, you can safely ignore this message.</p>
+          </div>
+        </div>
+      </div>
+    `;
+
+    try {
+      await sendEmail(
+        {
+          to: newEmail,
+          subject: "Your SMTPLite email verification code",
+          html,
+          type: "email-change-otp",
+          from: process.env.SMTPLITE_RELAY_USER || undefined,
+        },
+        { waitForStatus: false }
+      );
+    } catch (emailErr) {
+      console.error("Failed to dispatch OTP email:", emailErr.message);
+      return res.status(502).json({
+        message: "Unable to send verification email. Please try again shortly.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Verification code sent to ${newEmail}`,
+      expiresInSeconds: OTP_TTL_MS / 1000,
+    });
+  } catch (err) {
+    console.error("Request Email OTP Error:", err);
+    return res.status(500).json({ message: "Server error: " + err.message });
+  }
+};
+
+// VERIFY EMAIL CHANGE OTP
+export const verifyEmailChangeOtp = async (req, res) => {
+  try {
+    const otp = String(req.body?.otp || "").trim();
+    if (!/^\d{6}$/.test(otp)) {
+      return res.status(400).json({ message: "Enter a valid 6-digit verification code" });
+    }
+
+    const user = await User.findById(req.user._id).select(
+      "+pendingEmail +pendingEmailOtpHash +pendingEmailOtpExpires +pendingEmailOtpAttempts +pendingEmailOtpSentAt"
+    );
+
+    if (!user || !user.pendingEmail || !user.pendingEmailOtpHash) {
+      return res.status(400).json({
+        message: "No pending email verification found. Please request a new code.",
+      });
+    }
+
+    if (!user.pendingEmailOtpExpires || user.pendingEmailOtpExpires.getTime() <= Date.now()) {
+      user.pendingEmail = null;
+      user.pendingEmailOtpHash = null;
+      user.pendingEmailOtpExpires = null;
+      user.pendingEmailOtpAttempts = 0;
+      await user.save();
+      return res.status(400).json({
+        message: "Verification code has expired. Please request a new code.",
+      });
+    }
+
+    if (user.pendingEmailOtpAttempts >= OTP_MAX_ATTEMPTS) {
+      user.pendingEmail = null;
+      user.pendingEmailOtpHash = null;
+      user.pendingEmailOtpExpires = null;
+      user.pendingEmailOtpAttempts = 0;
+      await user.save();
+      return res.status(429).json({
+        message: "Too many invalid attempts. Please request a new verification code.",
+      });
+    }
+
+    const incomingHash = crypto.createHash("sha256").update(otp).digest("hex");
+    const isValid = crypto.timingSafeEqual(
+      Buffer.from(incomingHash, "hex"),
+      Buffer.from(user.pendingEmailOtpHash, "hex")
+    );
+
+    if (!isValid) {
+      user.pendingEmailOtpAttempts += 1;
+      await user.save();
+      const remaining = Math.max(OTP_MAX_ATTEMPTS - user.pendingEmailOtpAttempts, 0);
+      return res.status(400).json({
+        message:
+          remaining > 0
+            ? `Invalid verification code. ${remaining} attempt(s) remaining.`
+            : "Maximum attempts reached. Please request a new code.",
+      });
+    }
+
+    const conflict = await User.findOne({
+      email: user.pendingEmail,
+      _id: { $ne: user._id },
+    })
+      .select("_id")
+      .lean();
+
+    if (conflict) {
+      return res.status(409).json({
+        message: "Email address is already in use by another account",
+      });
+    }
+
+    const oldEmail = user.email;
+    user.email = user.pendingEmail;
+    user.pendingEmail = null;
+    user.pendingEmailOtpHash = null;
+    user.pendingEmailOtpExpires = null;
+    user.pendingEmailOtpAttempts = 0;
+    user.pendingEmailOtpSentAt = null;
+    await user.save();
+
+    serverCache.invalidatePrefix("templates:");
+
+    try {
+      await sendEmail(
+        {
+          to: oldEmail,
+          subject: "Your SMTPLite email address was changed",
+          html: `<p>Hello ${user.name},</p><p>Your SMTPLite account email was updated from <strong>${oldEmail}</strong> to <strong>${user.email}</strong>.</p>`,
+          type: "email-changed-notice",
+          from: process.env.SMTPLITE_RELAY_USER || undefined,
+        },
+        { waitForStatus: false }
+      );
+    } catch {
+      // Best-effort security notification
+    }
+
+    return res.json({
+      success: true,
+      message: "Email address verified and updated",
+      user: formatUserResponse(user),
+    });
+  } catch (err) {
+    console.error("Verify Email OTP Error:", err);
+    return res.status(500).json({ message: "Server error: " + err.message });
   }
 };
 
@@ -227,13 +484,13 @@ export const logoutUser = (req, res) => {
     sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
   });
 
-  res.status(200).json({ message: "Logged out successfully" });
+  return res.status(200).json({ message: "Logged out successfully" });
 };
 
 // FORGOT PASSWORD
 export const forgotPassword = async (req, res) => {
   try {
-    const { email } = req.body;
+    const email = String(req.body?.email || "").trim().toLowerCase();
     if (!email) {
       return res.status(400).json({ message: "Email is required" });
     }
@@ -260,21 +517,16 @@ export const forgotPassword = async (req, res) => {
     ).replace(/\/+$/, "")}/reset-password/${rawToken}`;
 
     const html = `
-      <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Helvetica,Arial,sans-serif;background:#f6f7fb;padding:24px;color:#111;">
-        <div style="max-width:640px;margin:auto;background:#ffffff;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.06);overflow:hidden">
-          <div style="background:#0f172a;color:#ffffff;padding:16px 20px;font-weight:700">Reset your password</div>
+      <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:#fafafa;padding:24px;color:#111;">
+        <div style="max-width:600px;margin:auto;background:#ffffff;border:1px solid #eaeaea;border-radius:10px;overflow:hidden">
+          <div style="background:#0a0a0a;color:#ffffff;padding:16px 20px;font-weight:600">Reset your password</div>
           <div style="padding:22px 20px;line-height:1.6">
-            <h2 style="margin:0 0 8px;font-size:20px;color:#0f172a;">Hello ${user.name},</h2>
-            <p>You requested to reset your password. Click the button below to create a new password.</p>
+            <h2 style="margin:0 0 8px;font-size:18px;color:#0a0a0a;">Hello ${user.name},</h2>
+            <p>You requested to reset your SMTPLite password. Click below to choose a new password.</p>
             <p style="margin:18px 0">
-              <a href="${resetUrl}" style="background:#4f46e5;color:#ffffff;text-decoration:none;padding:10px 16px;border-radius:8px;display:inline-block">Reset password</a>
+              <a href="${resetUrl}" style="background:#0a0a0a;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px;display:inline-block;font-weight:500">Reset password</a>
             </p>
-            <p>If the button does not work, copy and paste this link into your browser:</p>
-            <p style="word-break:break-all;color:#334155">${resetUrl}</p>
-            <p style="margin-top:20px;color:#475569;font-size:14px">This link expires in 1 hour. If you did not request this, please ignore this email.</p>
-          </div>
-          <div style="background:#f8fafc;color:#64748b;padding:12px 20px;font-size:12px;text-align:center">
-            This message was sent automatically. Please do not reply.
+            <p style="font-size:13px;color:#525252">This link expires in 1 hour.</p>
           </div>
         </div>
       </div>
@@ -283,7 +535,7 @@ export const forgotPassword = async (req, res) => {
     const sendResp = await sendEmail(
       {
         to: email,
-        subject: "Reset your password",
+        subject: "Reset your SMTPLite password",
         html,
         from: process.env.SMTPLITE_RELAY_USER || undefined,
       },
@@ -332,10 +584,10 @@ export const verifyResetToken = async (req, res) => {
       return res.status(400).json({ message: "Invalid or expired token" });
     }
 
-    res.json({ message: "Token is valid", email: user.email });
+    return res.json({ message: "Token is valid", email: user.email });
   } catch (err) {
     console.error("Verify Reset Token Error:", err);
-    res.status(500).json({ message: "Server error: " + err.message });
+    return res.status(500).json({ message: "Server error: " + err.message });
   }
 };
 
@@ -369,646 +621,9 @@ export const resetPassword = async (req, res) => {
     user.resetPasswordExpires = null;
     await user.save();
 
-    res.json({ message: "Password reset successfully" });
+    return res.json({ message: "Password reset successfully" });
   } catch (err) {
     console.error("Reset Password Error:", err);
-    res.status(500).json({ message: "Server error: " + err.message });
-  }
-};
-
-// API KEY CONTROLLERS //
-
-// CREATE API KEY
-export const createApiKey = async (req, res) => {
-  try {
-    const { name } = req.body;
-
-    const userHasAppCredentials = await AppCredential.findOne({
-      createdBy: req.user._id,
-    });
-
-    if (!userHasAppCredentials) {
-      return res.status(403).json({
-        message:
-          "You must set up your App Credentials before creating an API Key.",
-      });
-    }
-
-    if (!name || !name.trim()) {
-      return res.status(400).json({ message: "API key name is required." });
-    }
-
-    const key = ApiKey.generateKey();
-    const apiKey = new ApiKey({
-      user: req.user._id,
-      key,
-      name: name.trim(),
-    });
-
-    await apiKey.save();
-
-    res.status(201).json({
-      message: "API Key created successfully.",
-      apiKey,
-    });
-  } catch (err) {
-    console.error("Create API Key Error:", err);
-    res.status(500).json({ message: "Server error: " + err.message });
-  }
-};
-
-// LIST API KEYS
-export const listApiKeys = async (req, res) => {
-  try {
-    res.set("Cache-Control", "private, max-age=15, stale-while-revalidate=45");
-    if (!req.user || !req.user._id)
-      return res.status(401).json({ message: "Not authenticated" });
-
-    const apiKeys = await ApiKey.find({ user: req.user._id });
-
-    res.json(apiKeys);
-  } catch (err) {
-    console.error("List API Keys Error:", err);
-    res.status(500).json({ message: "Server error: " + err.message });
-  }
-};
-
-// DELETE API KEY
-export const deleteApiKey = async (req, res) => {
-  try {
-    const { id } = req.params;
-    if (!req.user || !req.user._id)
-      return res.status(401).json({ message: "Not authenticated" });
-
-    const apiKey = await ApiKey.findOneAndDelete({
-      _id: id,
-      user: req.user._id,
-    }).catch(() => null);
-
-    if (!apiKey)
-      return res
-        .status(404)
-        .json({ message: "API Key not found or not yours" });
-
-    res.json({ message: "API Key deleted successfully" });
-  } catch (err) {
-    console.error("Delete API Key Error:", err);
-    res.status(500).json({ message: "Server error: " + err.message });
-  }
-};
-
-// TOGGLE API KEY (Activate / Deactivate)
-export const toggleApiKeyStatus = async (req, res) => {
-  try {
-    const { id } = req.params;
-    if (!req.user || !req.user._id)
-      return res.status(401).json({ message: "Not authenticated" });
-
-    const apiKey = await ApiKey.findOne({ _id: id, user: req.user._id });
-    if (!apiKey)
-      return res
-        .status(404)
-        .json({ message: "API Key not found or not yours" });
-
-    // Toggle the status (true → false, false → true)
-    apiKey.active = !apiKey.active;
-    await apiKey.save();
-
-    res.json({
-      message: `API Key ${
-        apiKey.active ? "activated" : "deactivated"
-      } successfully`,
-      apiKey: {
-        id: apiKey._id,
-        name: apiKey.name,
-        active: apiKey.active,
-        key: apiKey.key,
-      },
-    });
-  } catch (err) {
-    console.error("Toggle API Key Error:", err);
-    res.status(500).json({ message: "Server error: " + err.message });
-  }
-};
-
-// APP credentails
-export const createAppCredentials = async (req, res) => {
-  try {
-    const { appName, appPassword, appUserEmail } = req.body;
-
-    if (!appName || !appPassword || !appUserEmail) {
-      return res.status(400).json({
-        message: "All fields (appName, appPassword, appUserEmail) are required",
-      });
-    }
-
-    const passwordPattern = /^[a-z]{4}\s[a-z]{4}\s[a-z]{4}\s[a-z]{4}$/;
-    if (!passwordPattern.test(appPassword)) {
-      return res.status(400).json({
-        message:
-          "Invalid appPassword format. It must look like: 'njip ayoi ytgr vlam' (4 groups of 4 lowercase letters separated by spaces).",
-      });
-    }
-
-    const existingApp = await AppCredential.findOne({
-      createdBy: req.user._id,
-    });
-    if (existingApp) {
-      return res.status(400).json({
-        message:
-          "You have already created app credentials. Multiple credentials are not allowed.",
-      });
-    }
-
-    const encryptedPassword = encrypt(appPassword);
-
-    const appCredentials = new AppCredential({
-      createdBy: req.user._id,
-      appName,
-      appPassword: encryptedPassword,
-      appUserEmail,
-    });
-
-    await appCredentials.save();
-
-    const html = `
-      <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Helvetica,Arial,sans-serif;background:#f6f7fb;padding:24px;color:#111;">
-        <div style="max-width:640px;margin:auto;background:#ffffff;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.06);overflow:hidden">
-          <div style="background:#0f172a;color:#ffffff;padding:16px 20px;font-weight:700">Your App Credentials</div>
-          <div style="padding:22px 20px;line-height:1.6">
-            <h2 style="margin:0 0 8px;font-size:20px;color:#0f172a;">Hello,</h2>
-            <p>Your app credentials have been created for <strong>${appName}</strong>.</p>
-            <p><strong>Email:</strong> ${appUserEmail}</p>
-            <p>You can use these credentials to generate API keys and access the API. Visit <a href="${process.env.CLIENT_URL}/apikeys">${process.env.CLIENT_URL}/apikeys</a> to manage your keys.</p>
-            <p style="margin-top:20px;color:#475569;font-size:14px">If you did not request this, contact support immediately.</p>
-          </div>
-          <div style="background:#f8fafc;color:#64748b;padding:12px 20px;font-size:12px;text-align:center">
-            This message was sent automatically. Please do not reply.
-          </div>
-        </div>
-      </div>
-    `;
-
-    let emailResult = { emailId: null, status: "queued" };
-    try {
-      emailResult = await sendEmail(
-        {
-          to: appUserEmail,
-          subject: `App credentials created for ${appName}`,
-          html,
-          type: "app-credentials-created",
-          from: process.env.SMTPLITE_RELAY_USER || undefined,
-        },
-        {
-          waitForStatus: true,
-          timeoutMs: Number(process.env.SMTP_LITE_TIMEOUT_MS || 180000),
-        },
-      );
-    } catch (emailErr) {
-      console.error("App credential creation email error:", emailErr);
-    }
-
-    return res.status(201).json({
-      message: "App credentials created successfully",
-      data: {
-        _id: appCredentials._id,
-        appName: appCredentials.appName,
-        appUserEmail: appCredentials.appUserEmail,
-        createdAt: appCredentials.createdAt,
-      },
-      email: emailResult,
-    });
-  } catch (error) {
-    console.error("Create App Credentials Error:", error);
-    return res.status(500).json({ message: "Server error: " + error.message });
-  }
-};
-
-export const listAppCredentials = async (req, res) => {
-  try {
-    const credentials = await AppCredential.findOne({
-      createdBy: req.user._id,
-    }).select("+appPassword");
-
-    if (!credentials)
-      return res.status(404).json({ message: "No credentials found" });
-
-    return res.status(200).json({
-      _id: credentials._id,
-      appName: credentials.appName,
-      appUserEmail: credentials.appUserEmail,
-      appPassword: credentials.appPassword,
-      createdAt: credentials.createdAt,
-      updatedAt: credentials.updatedAt,
-    });
-  } catch (error) {
-    console.error("Toggle API Key Error:", err);
-    res.status(500).json({ message: "Server error: " + err.message });
-  }
-};
-
-export const deleteAppCredentials = async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    if (!req.user || !req.user._id) {
-      return res.status(401).json({ message: "Not authenticated" });
-    }
-
-    const appCredentialDetails = await AppCredential.findOneAndDelete({
-      _id: id,
-      createdBy: req.user._id,
-    });
-
-    if (!appCredentialDetails) {
-      return res.status(404).json({
-        message: "App Credentials not found or not owned by you.",
-      });
-    }
-
-    await ApiKey.deleteMany({ user: req.user._id });
-
-    const html = `
-      <div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Helvetica,Arial,sans-serif;background:#fff6f6;padding:24px;color:#111;">
-        <div style="max-width:640px;margin:auto;background:#ffffff;border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.06);overflow:hidden">
-          <div style="background:#7f1d1d;color:#ffffff;padding:16px 20px;font-weight:700">App Credentials Deleted</div>
-          <div style="padding:22px 20px;line-height:1.6">
-            <h2 style="margin:0 0 8px;font-size:20px;color:#7f1d1d;">Hello,</h2>
-            <p>Your app credentials for <strong>${appCredentialDetails.appName}</strong> have been deleted.</p>
-            <p>All API keys associated with this account were removed.</p>
-            <p style="margin-top:20px;color:#475569;font-size:14px">If you did not request this deletion, contact support immediately.</p>
-          </div>
-          <div style="background:#fff7ed;color:#92400e;padding:12px 20px;font-size:12px;text-align:center">
-            This message was sent automatically. Please do not reply.
-          </div>
-        </div>
-      </div>
-    `;
-
-    let emailResult = { emailId: null, status: "queued" };
-    try {
-      emailResult = await sendEmail(
-        {
-          to: appCredentialDetails.appUserEmail,
-          subject: `App credentials deleted for ${appCredentialDetails.appName}`,
-          html,
-          type: "app-credentials-deleted",
-          from: process.env.SMTPLITE_RELAY_USER || undefined,
-        },
-        {
-          waitForStatus: true,
-          timeoutMs: Number(process.env.SMTP_LITE_TIMEOUT_MS || 180000),
-        },
-      );
-    } catch (emailErr) {
-      console.error("App credentials deletion email error:", emailErr);
-    }
-
-    return res.status(200).json({
-      message:
-        "App Credentials and all associated API keys deleted successfully.",
-      email: emailResult,
-    });
-  } catch (error) {
-    console.error("Delete App Credentials Error:", error);
-    return res.status(500).json({ message: "Server error: " + error.message });
-  }
-};
-
-export const viewDecryptedAppCredential = async (req, res) => {
-  try {
-    const { id } = req.params;
-
-    const appCredential = await AppCredential.findById(id).select(
-      "+appPassword createdBy",
-    );
-
-    if (!appCredential) {
-      return res.status(404).json({ message: "App credentials not found" });
-    }
-
-    if (appCredential.createdBy.toString() !== req.user._id.toString()) {
-      return res.status(403).json({
-        message: "Access denied. You are not the owner of this credential.",
-      });
-    }
-
-    // Attempt to decrypt
-    let decryptedPassword;
-    try {
-      decryptedPassword = decrypt(appCredential.appPassword);
-    } catch (err) {
-      console.error("Decryption error:", err);
-      return res
-        .status(500)
-        .json({ message: "Failed to decrypt app password" });
-    }
-
-    return res.status(200).json({
-      _id: appCredential._id,
-      appName: appCredential.appName,
-      appUserEmail: appCredential.appUserEmail,
-      decryptedAppPassword: decryptedPassword,
-      createdAt: appCredential.createdAt,
-      updatedAt: appCredential.updatedAt,
-    });
-  } catch (error) {
-    console.error("View Decrypted Credential Error:", error);
-    return res.status(500).json({ message: "Server error: " + error.message });
-  }
-};
-
-export const getUserDashboard = async (req, res) => {
-  try {
-    res.set("Cache-Control", "private, max-age=10, stale-while-revalidate=30");
-    const userId = req.user.id;
-
-    // Pagination + Filtering
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
-    const status = req.query.status; // optional: sent, failed, pending, etc.
-    const skip = (page - 1) * limit;
-
-    const filter = { user: userId };
-    if (status && status !== "all") filter.status = status;
-
-    // Aggregate stats efficiently using one aggregation pipeline
-    const stats = await Email.aggregate([
-      { $match: { user: userId } },
-      {
-        $group: {
-          _id: "$status",
-          count: { $sum: 1 },
-        },
-      },
-    ]);
-
-    const summary = {
-      totalEmails: 0,
-      sentEmails: 0,
-      failedEmails: 0,
-      pendingEmails: 0,
-    };
-
-    stats.forEach((item) => {
-      summary.totalEmails += item.count;
-      if (item._id === "sent") summary.sentEmails = item.count;
-      if (item._id === "failed") summary.failedEmails = item.count;
-      if (item._id === "pending") summary.pendingEmails = item.count;
-    });
-
-    // Last sent email
-    const lastSent = await Email.findOne({ user: userId, status: "sent" })
-      .sort({ createdAt: -1 })
-      .select("createdAt subject to");
-
-    summary.lastSent = lastSent || null;
-
-    const apiKeyUsage = await Email.aggregate([
-      { $match: { user: new mongoose.Types.ObjectId(userId) } },
-      { $match: { "meta.apiKeyId": { $exists: true } } },
-      { $group: { _id: "$meta.apiKeyId", name: { $first: "$meta.apiKeyName" }, count: { $sum: 1 }, lastUsedAt: { $max: "$createdAt" } } },
-      { $sort: { count: -1 } },
-    ]);
-    const keys = await ApiKey.find({ user: userId }).select("name active usageCount lastUsedAt createdAt").lean();
-    summary.apiKeyUsage = keys.map((key) => {
-      const usage = apiKeyUsage.find((item) => item._id?.toString() === key._id.toString());
-      return { ...key, usageCount: usage?.count || key.usageCount || 0, lastUsedAt: usage?.lastUsedAt || key.lastUsedAt };
-    });
-
-    // Paginated emails
-    const [recentEmails, totalFiltered] = await Promise.all([
-      Email.find(filter)
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit)
-        .select("_id from to subject text html status attempts lastError nextAttemptAt createdAt updatedAt meta events"),
-      Email.countDocuments(filter),
-    ]);
-
-    const totalPages = Math.ceil(totalFiltered / limit);
-
-    return res.json({
-      summary,
-      recentEmails,
-      pagination: {
-        page,
-        limit,
-        totalFiltered,
-        totalPages,
-      },
-    });
-  } catch (err) {
-    console.error("Dashboard Error:", err);
-    res.status(500).json({ message: "Server error: " + err.message });
-  }
-};
-
-export const getMyEmailTemplates = async (req, res) => {
-  try {
-    const userId = new mongoose.Types.ObjectId(req.user._id);
-
-    const { type, search } = req.query;
-
-    const query = {
-      owner: userId,
-    };
-
-    if (type) query.type = type;
-
-    if (search) {
-      query.subject = { $regex: search, $options: "i" };
-    }
-
-    const templates = await EmailTemplate.find(query)
-      .populate("owner", "_id name email profilePic")
-      .sort({
-        createdAt: -1,
-      });
-
-    return res.status(200).json({
-      templates,
-    });
-  } catch (err) {
-    return res.status(500).json({
-      message: "Failed to fetch user templates",
-      error: err.message,
-    });
-  }
-};
-
-export const getPublicEmailTemplates = async (req, res) => {
-  try {
-    const page = Math.max(parseInt(req.query.page) || 1, 1);
-    const limit = Math.min(parseInt(req.query.limit) || 10, 50);
-    const skip = (page - 1) * limit;
-
-    const { type, search } = req.query;
-
-    const query = {
-      visibility: "public",
-      status: "active",
-    };
-
-    if (type) query.type = type;
-
-    if (search) {
-      query.subject = { $regex: search, $options: "i" };
-    }
-
-    const [templates, total] = await Promise.all([
-      EmailTemplate.find(query)
-        .populate("owner", "_id name email profilePic")
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit),
-      EmailTemplate.countDocuments(query),
-    ]);
-
-    return res.status(200).json({
-      templates,
-      pagination: {
-        page,
-        limit,
-        total,
-        totalPages: Math.ceil(total / limit),
-        hasNextPage: page * limit < total,
-        hasPrevPage: page > 1,
-      },
-    });
-  } catch (err) {
-    return res.status(500).json({
-      message: "Failed to fetch public templates",
-      error: err.message,
-    });
-  }
-};
-
-export const createEmailTemplate = async (req, res) => {
-  try {
-    const {
-      subject,
-      html,
-      type,
-      visibility = "private",
-      status = "active",
-    } = req.body;
-
-    if (!subject || !html) {
-      return res.status(400).json({
-        message: "Subject and HTML are required",
-      });
-    }
-
-    const template = await EmailTemplate.create({
-      owner: req.user._id,
-      subject,
-      html,
-      visibility,
-      status,
-      type,
-    });
-    console.log("created:", template);
-
-    return res.status(201).json({
-      success: true,
-      message: "Email template created successfully",
-      template,
-    });
-  } catch (err) {
-    if (err.code === 11000) {
-      return res.status(409).json({
-        message: "Template already exists",
-      });
-    }
-
-    return res.status(500).json({
-      message: "Failed to create email template",
-      error: err.message,
-    });
-  }
-};
-
-export const updateEmailTemplate = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { subject, html, type, visibility, status } = req.body;
-    if (!subject || !html) return res.status(400).json({ message: "Subject and HTML are required" });
-
-    const template = await EmailTemplate.findOneAndUpdate(
-      { _id: id, owner: req.user._id },
-      { subject, html, type, visibility, status },
-      { new: true, runValidators: true },
-    ).populate("owner", "_id name email profilePic");
-
-    if (!template) return res.status(404).json({ message: "Template not found" });
-    return res.json({ success: true, message: "Email template updated successfully", template });
-  } catch (err) {
-    return res.status(500).json({ message: "Failed to update email template", error: err.message });
-  }
-};
-
-export const deleteEmailTemplate = async (req, res) => {
-  try {
-    const template = await EmailTemplate.findOneAndDelete({ _id: req.params.id, owner: req.user._id });
-    if (!template) return res.status(404).json({ message: "Template not found" });
-    return res.json({ success: true, message: "Email template deleted successfully" });
-  } catch (err) {
-    return res.status(500).json({ message: "Failed to delete email template", error: err.message });
-  }
-};
-
-export const getEmailTemplateByTemplateId = async (req, res) => {
-  try {
-    const { templateId } = req.body;
-
-    if (!templateId) {
-      return res.status(400).json({
-        message: "Template ID is required",
-      });
-    }
-
-    const template = await EmailTemplate.findOne({
-      templateId,
-      status: "active",
-    }).populate("owner", "_id name email profilePic");
-
-    if (!template) {
-      return res.status(404).json({
-        message: "Template not found",
-      });
-    }
-
-    // Extract variables like {{name}}, {{email}}, {{orderId}}
-    const variableRegex = /{{\s*([\w.]+)\s*}}/g;
-    const variablesSet = new Set();
-    let match;
-
-    while ((match = variableRegex.exec(template.html)) !== null) {
-      variablesSet.add(match[1]);
-    }
-
-    const variables = Array.from(variablesSet);
-
-    return res.status(200).json({
-      template: {
-        templateId: template.templateId,
-        subject: template.subject,
-        html: template.html,
-        type: template.type,
-        visibility: template.visibility,
-        status: template.status,
-        owner: template.owner,
-        createdAt: template.createdAt,
-        updatedAt: template.updatedAt,
-      },
-      variables,
-      totalVariables: variables.length,
-    });
-  } catch (err) {
-    return res.status(500).json({
-      message: "Failed to fetch template",
-      error: err.message,
-    });
+    return res.status(500).json({ message: "Server error: " + err.message });
   }
 };

@@ -9,6 +9,7 @@
 - Built unified API client (`src/lib/api-client.js`), endpoint definitions (`src/lib/endpoints.js`), TanStack Query client + retry/staleTime policy (`src/lib/query-client.js`), and resource query-key factory (`src/lib/query-keys.js`).
 - Built Zustand stores (`useAuthStore`, `useUIStore` with persisted theme, `useDashboardPrefsStore`), resource query/mutation hooks (`src/hooks/use*Queries.js`), and `useScrollSpy`.
 - Updated Mongoose models across `smtp-user-server` and `smtp-service-server` (`User` OTP + `dashboardPreferences`, multi-credential `AppCredential`, credential-bound `ApiKey` + `Email`, `EmailTemplate` `copiedFrom` + unique duplicate guard) and added idempotent `runDatabaseMigrations()`.
+- Implemented `smtp-user-server` multi-credential CRUD (`GET`/`POST`/`PATCH`/`DELETE`), credential-bound API keys (`create`/`update`/`list`), server-paginated My Templates + Save to My Templates copy (`POST /api/users/email-templates/:id/save`), profile updates + email change OTP (`request-otp`/`verify-otp`), rich dashboard `$facet` aggregations + persisted widget preferences, and server cache + ETags.
 
 ## Remaining
 
@@ -18,16 +19,8 @@
 - [ ] Wire `QueryClientProvider` + 401 redirect handler in `main.jsx` and `App.jsx` and remove legacy React Contexts
 - [ ] Remove `useThemeStyles.js` once `TerminalEmailTester` and `TerminalInput` are refactored to theme tokens
 
-### Backend (`smtp-user-server` & `smtp-service-server`)
-- [ ] Add `PATCH /api/users/app/credentials/:id` and multi-credential safe `GET`/`DELETE` with ownership checks
-- [ ] Update `ApiKey` model (`appCredential` ref) & endpoints (`createApiKey` / `updateApiKey` / `listApiKeys`) with ownership validation
-- [ ] Update `smtp-service-server` (`apiKeyAuth`, `emailRoutes`, `worker.js`) to send using the API key's bound `AppCredential`
-- [ ] Add User profile update (`PATCH /api/users/me`) and email change OTP endpoints (`request-otp`, `verify-otp` with expiry & rate limiting)
-- [ ] Add server-side pagination + search/filter on `GET /api/users/email-templates/my`
-- [ ] Add `POST /api/users/email-templates/:id/save` (Save to My Templates independent copy + duplicate save guard)
-- [ ] Fix ObjectId aggregation bug in `getUserDashboard`, expand dashboard analytics (`range`, time-series, breakdowns, recent activity, success/failure rates)
-- [ ] Add `dashboardPreferences` persistence on `User` (`GET`/`PATCH /api/users/dashboard/preferences`) with safe schema evolution defaults
-- [ ] Add backend caching (`Cache-Control`, `ETag`, server-side cache with write invalidation)
+### Backend (`smtp-service-server`)
+- [ ] Update `smtp-service-server` (`apiKeyAuth`, `emailRoutes`, `worker.js`, `server.js`) to send using the API key's bound `AppCredential` and track credential/template metadata
 
 ### Frontend Pages & Shared Shell
 - [ ] Global layout & navigation: remove extra navbar gap, normalize spacing scale, desktop navbar (add API Keys & App Credentials & SMTPLite, remove Sign Out, keep theme toggle), mobile navbar (remove theme toggle), full-width mobile Sheet auto-closing on tap

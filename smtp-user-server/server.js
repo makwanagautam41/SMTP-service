@@ -2,13 +2,16 @@ import dotenv from "dotenv";
 import express from "express";
 import cors from "cors";
 import { connectDB } from "./config/db.js";
+import { runDatabaseMigrations } from "./config/migrate.js";
 import userRouter from "./routes/userRoutes.js";
 import geminiRouter from "./routes/geminiRoutes.js";
 import cookieParser from "cookie-parser";
-import { authLimiter, emailLimiter, apiLimiter, generalLimiter } from "./middleware/rateLimiter.js";
+import { authLimiter, apiLimiter, generalLimiter } from "./middleware/rateLimiter.js";
 
 dotenv.config();
 const app = express();
+
+app.set("etag", "strong");
 
 app.use(
   cors({
@@ -40,6 +43,7 @@ app.use("/api/gemini", geminiRouter);
 // start server
 (async function bootstrap() {
   await connectDB(process.env.MONGO_URI);
+  await runDatabaseMigrations();
 
   app.listen(PORT, () => {
     console.log(`User API server listening on port ${PORT}`);
