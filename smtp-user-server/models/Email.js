@@ -19,6 +19,11 @@ const emailSchema = new mongoose.Schema({
   nextAttemptAt: { type: Date, default: Date.now },
   isSystem: { type: Boolean, default: false },
   user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+  appCredential: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "AppCredential",
+    default: null,
+  },
   meta: { type: Object, default: {} }, // arbitrary metadata
   events: { type: [{ status: String, at: Date, error: String }], default: [] },
   createdAt: { type: Date, default: Date.now },
@@ -26,10 +31,12 @@ const emailSchema = new mongoose.Schema({
 });
 
 emailSchema.index({ status: 1, nextAttemptAt: 1 }); // for efficient polling
+emailSchema.index({ user: 1, createdAt: -1 });
+emailSchema.index({ user: 1, status: 1, createdAt: -1 });
 
 emailSchema.pre("save", function (next) {
   this.updatedAt = Date.now();
   next();
 });
 
-export default mongoose.model("Email", emailSchema);
+export default mongoose.models.Email || mongoose.model("Email", emailSchema);

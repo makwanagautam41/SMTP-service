@@ -16,6 +16,7 @@ const appCredentialSchema = new mongoose.Schema(
       type: String,
       required: true,
       lowercase: true,
+      trim: true,
       match: [/^\S+@\S+\.\S+$/, "Please provide a valid email address"],
     },
     createdBy: {
@@ -29,8 +30,10 @@ const appCredentialSchema = new mongoose.Schema(
   }
 );
 
-appCredentialSchema.index({ createdBy: 1 }, { unique: true });
+appCredentialSchema.index({ createdBy: 1, createdAt: -1 });
 
-const AppCredential = mongoose.model("AppCredential", appCredentialSchema);
+const AppCredential =
+  mongoose.models.AppCredential ||
+  mongoose.model("AppCredential", appCredentialSchema);
 
 export default AppCredential;

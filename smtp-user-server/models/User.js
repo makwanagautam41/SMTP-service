@@ -1,5 +1,14 @@
 import mongoose from "mongoose";
 
+const widgetPreferenceSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true },
+    enabled: { type: Boolean, default: true },
+    order: { type: Number, default: 0 },
+  },
+  { _id: false }
+);
+
 const userSchema = new mongoose.Schema(
   {
     name: {
@@ -38,6 +47,44 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
       select: false,
+    },
+    pendingEmail: {
+      type: String,
+      lowercase: true,
+      trim: true,
+      default: null,
+      select: false,
+    },
+    pendingEmailOtpHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    pendingEmailOtpExpires: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    pendingEmailOtpAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
+    pendingEmailOtpSentAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    dashboardPreferences: {
+      layout: {
+        type: String,
+        enum: ["grid", "compact"],
+        default: "grid",
+      },
+      widgets: {
+        type: [widgetPreferenceSchema],
+        default: [],
+      },
     },
     profilePic: {
       type: String,

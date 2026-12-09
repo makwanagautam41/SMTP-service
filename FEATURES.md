@@ -8,6 +8,7 @@
 - Removed unused legacy files (`Navbar.jsx`, `Footer.jsx`, `Profile.css`, empty `layout/` and `shared/` directories).
 - Built unified API client (`src/lib/api-client.js`), endpoint definitions (`src/lib/endpoints.js`), TanStack Query client + retry/staleTime policy (`src/lib/query-client.js`), and resource query-key factory (`src/lib/query-keys.js`).
 - Built Zustand stores (`useAuthStore`, `useUIStore` with persisted theme, `useDashboardPrefsStore`), resource query/mutation hooks (`src/hooks/use*Queries.js`), and `useScrollSpy`.
+- Updated Mongoose models across `smtp-user-server` and `smtp-service-server` (`User` OTP + `dashboardPreferences`, multi-credential `AppCredential`, credential-bound `ApiKey` + `Email`, `EmailTemplate` `copiedFrom` + unique duplicate guard) and added idempotent `runDatabaseMigrations()`.
 
 ## Remaining
 
@@ -18,7 +19,6 @@
 - [ ] Remove `useThemeStyles.js` once `TerminalEmailTester` and `TerminalInput` are refactored to theme tokens
 
 ### Backend (`smtp-user-server` & `smtp-service-server`)
-- [ ] Update `AppCredential` model & migration (drop `createdBy_1` unique index, enable multiple credentials per user)
 - [ ] Add `PATCH /api/users/app/credentials/:id` and multi-credential safe `GET`/`DELETE` with ownership checks
 - [ ] Update `ApiKey` model (`appCredential` ref) & endpoints (`createApiKey` / `updateApiKey` / `listApiKeys`) with ownership validation
 - [ ] Update `smtp-service-server` (`apiKeyAuth`, `emailRoutes`, `worker.js`) to send using the API key's bound `AppCredential`

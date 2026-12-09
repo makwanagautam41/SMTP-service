@@ -10,6 +10,13 @@ const EmailTemplateSchema = new mongoose.Schema(
       index: true,
     },
 
+    copiedFrom: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "EmailTemplate",
+      default: null,
+      index: true,
+    },
+
     templateId: {
       type: String,
       default: uuidv4,
@@ -52,4 +59,13 @@ const EmailTemplateSchema = new mongoose.Schema(
   }
 );
 
-export default mongoose.model("EmailTemplate", EmailTemplateSchema);
+EmailTemplateSchema.index(
+  { owner: 1, copiedFrom: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { copiedFrom: { $type: "objectId" } },
+  }
+);
+
+export default mongoose.models.EmailTemplate ||
+  mongoose.model("EmailTemplate", EmailTemplateSchema);

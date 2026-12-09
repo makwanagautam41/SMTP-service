@@ -11,6 +11,11 @@ const EmailSchema = new mongoose.Schema(
     events: { type: [{ status: String, at: Date, error: String }], default: [] },
     isSystem: { type: Boolean, default: false },
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    appCredential: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "AppCredential",
+      default: null,
+    },
     status: {
       type: String,
       enum: ["pending", "sending", "sent", "failed"],
@@ -27,5 +32,6 @@ const EmailSchema = new mongoose.Schema(
 );
 
 EmailSchema.index({ status: 1, nextAttemptAt: 1, createdAt: 1 });
+EmailSchema.index({ user: 1, createdAt: -1 });
 
 export default mongoose.models.Email || mongoose.model("Email", EmailSchema);
