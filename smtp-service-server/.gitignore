@@ -1,3 +1,7 @@
 node_modules
 .env
+infra/*
+deployment/*
+!deployment/docker-compose.yml
+!deployment/.env.example
 temp
