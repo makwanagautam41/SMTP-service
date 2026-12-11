@@ -1,5 +1,6 @@
 import dotenv from "dotenv";
 import express from "express";
+import { createRequire } from "module";
 import cors from "cors";
 import mongoose from "mongoose";
 import { connectDB } from "./config/db.js";
@@ -13,6 +14,14 @@ import emailEventsRoutes from "./routes/emailEventsRoutes.js";
 import { emailSendLimiter, emailStatusLimiter, generalApiLimiter } from "./middleware/rateLimiter.js";
 
 dotenv.config({ quiet: true });
+
+const require = createRequire(import.meta.url);
+const APP_VERSION = require("./package.json").version;
+
+// Health details are only exposed when the server explicitly runs on a VPS.
+const VPS_ENABLED =
+  String(process.env.VPS ?? "").trim().toLowerCase() === "true";
+
 const app = express();
 
 app.set("trust proxy", 1);
@@ -57,6 +66,27 @@ async function ensureInitialized() {
 
 app.get("/", (_req, res) => {
   res.json({ ok: true, service: "smtplite-service-server" });
+});
+
+app.get("/health", (_req, res) => {
+  res.set("Cache-Control", "no-store");
+
+  // Do not expose health details unless VPS=true is set in the environment.
+  if (!VPS_ENABLED) {
+    return res.status(404).json({ error: "Not found" });
+  }
+
+  const dbConnected = mongoose.connection.readyState === 1;
+
+  return res.status(dbConnected ? 200 : 503).json({
+    ok: dbConnected,
+    service: "smtplite-service-server",
+    version: APP_VERSION,
+    environment: process.env.NODE_ENV || "development",
+    uptimeSeconds: Math.floor(process.uptime()),
+    database: dbConnected ? "connected" : "disconnected",
+    timestamp: new Date().toISOString(),
+  });
 });
 
 app.use(API_PREFIX, async (req, res, next) => {
