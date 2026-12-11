@@ -7,7 +7,9 @@
   "scripts": {
     "start": "node server.js",
     "server": "nodemon server.js",
-    "docker:publish": "docker build -t makwanagautam/resend-service-server-server:v1 --platform linux/amd64 . && docker push makwanagautam/resend-service-server-server:v1"
+    "docker:build": "docker build --platform linux/amd64 -t makwanagautam/smtp-service-server:latest .",
+    "docker:push": "docker push makwanagautam/smtp-service-server:latest",
+    "docker:publish": "npm run docker:build && npm run docker:push"
   },
   "keywords": [],
   "author": "",
