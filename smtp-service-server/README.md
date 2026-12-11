@@ -571,15 +571,54 @@ pm2 restart resend
 
 ### Docker Deployment
 
-```dockerfile
-FROM node:22-alpine
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci --only=production
-COPY . .
-EXPOSE 5000
-CMD ["node", "server.js"]
+#### Build the production image locally
+
+Before opening a pull request or pushing changes, you can verify the production image builds locally:
+
+```bash
+cd smtp-service-server
+npm run docker:build
 ```
+
+The `Deploy SMTP Service Server` GitHub Actions workflow builds and publishes the image to `makwanagautam/smtp-service-server` on every push to `main`, tagging it with the commit SHA and `latest`. It then connects to the VPS, updates the Compose file, pulls that exact image, and recreates the service.
+
+#### Configure the VPS
+
+Create the deployment directory on the VPS and copy the example environment file there. Keep the actual `.env` on the VPS; it is not uploaded or stored in Git:
+
+```bash
+mkdir -p /opt/smtp-service-server/deployment
+scp deployment/.env.example YOUR_VPS_USER@YOUR_VPS_HOST:/opt/smtp-service-server/deployment/.env
+```
+
+Edit `/opt/smtp-service-server/deployment/.env` on the VPS and replace all placeholders, especially `MONGO_URI`, `JWT_SECRET`, `APP_ENCRYPTION_KEY`, `INTERNAL_SERVER_SECRET`, and the SMTP settings. `MONGO_URI` must point to your hosted MongoDB instance. For MongoDB Atlas, allow the VPS's public IP in the project's Network Access settings. Generate an encryption key with:
+
+```bash
+openssl rand -base64 32
+```
+
+The Docker Hub image must be public so the VPS can pull it without credentials. Add these repository secrets under **Settings → Secrets and variables → Actions**:
+
+- `DOCKERHUB_USERNAME` — Docker Hub account that owns `makwanagautam/smtp-service-server` (currently `makwanagautam`)
+- `DOCKERHUB_TOKEN` — Docker Hub access token with permission to push the image
+- `VPS_HOST` — VPS hostname or IP address
+- `VPS_SSH_USER` — SSH user with permission to run Docker Compose
+- `VPS_SSH_PRIVATE_KEY` — private key authorized for that VPS user
+- `VPS_SSH_KNOWN_HOSTS` — verified `known_hosts` entry for the VPS
+- `VPS_SSH_PORT` — SSH port (usually `22`)
+- `VPS_DEPLOY_PATH` — absolute deployment directory (for example `/opt/smtp-service-server/deployment`)
+
+For `VPS_SSH_KNOWN_HOSTS`, add the host key obtained and verified through a trusted channel; for a non-default SSH port, the entry should use `[host]:port`. Ensure the VPS user can run `docker compose` without an interactive password prompt.
+
+After configuration, pushing to `main` builds and pushes both the commit-SHA tag and `latest`, then deploys the SHA-tagged version. To inspect the running service on the VPS:
+
+```bash
+cd /opt/smtp-service-server/deployment
+docker compose ps
+docker compose logs -f smtp-server
+```
+
+The API is available on port `HOST_PORT` (default `5000`). MongoDB runs outside Docker and is not exposed by this Compose file.
 
 ---
 
