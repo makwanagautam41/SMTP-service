@@ -571,16 +571,17 @@ pm2 restart resend
 
 ### Docker Deployment
 
-#### Build the production image locally
+#### Build and publish the production image locally
 
-Before opening a pull request or pushing changes, you can verify the production image builds locally:
+Build the image for the VPS and push the `latest` tag to Docker Hub before pushing the code to `main`:
 
 ```bash
 cd smtp-service-server
-npm run docker:build
+docker login
+npm run docker:publish
 ```
 
-The `Deploy SMTP Service Server` GitHub Actions workflow builds and publishes the image to `makwanagautam/smtp-service-server` on every push to `main`, tagging it with the commit SHA and `latest`. It then connects to the VPS and pulls `latest` using the existing Compose file in `VPS_DEPLOY_PATH`, takes the service down, and starts it again with the new image.
+The `Deploy SMTP Service Server` GitHub Actions workflow does not build or publish the image. On every push to `main`, it connects to the VPS, pulls `latest` from `makwanagautam/smtp-service-server` using the existing Compose file in `VPS_DEPLOY_PATH`, takes the service down, and starts it again with the pulled image.
 
 #### Configure the VPS and GitHub
 
@@ -588,8 +589,6 @@ Set `VPS_SSH_USER` to `oci-2` and `VPS_DEPLOY_PATH` to `/home/oci-2/smtp-service
 
 Add these repository secrets under **Settings → Secrets and variables → Actions**:
 
-- `DOCKERHUB_USERNAME` — Docker Hub account that owns `makwanagautam/smtp-service-server` (currently `makwanagautam`)
-- `DOCKERHUB_TOKEN` — Docker Hub access token with permission to push the image
 - `VPS_HOST` — VPS hostname or IP address
 - `VPS_SSH_USER` — VPS SSH account (currently `oci-2`)
 - `VPS_SSH_PRIVATE_KEY` — private key matching a public key authorized for the VPS SSH account
@@ -599,7 +598,7 @@ Add these repository secrets under **Settings → Secrets and variables → Acti
 
 Store the private key contents in `VPS_SSH_PRIVATE_KEY` (never the public key). Ensure its matching public key is in the SSH account's `~/.ssh/authorized_keys`, and that the account can run `docker compose` without an interactive password prompt. The Docker Hub image must be public so the VPS can pull it without credentials. For `VPS_SSH_KNOWN_HOSTS`, add the host key obtained and verified through a trusted channel; for a non-default SSH port, the entry should use `[host]:port`.
 
-After configuration, pushing to `main` builds and pushes both the commit-SHA tag and `latest`, then restarts the service using `latest`. To inspect the running service on the VPS:
+After publishing the image locally and pushing code to `main`, the workflow pulls and restarts the service using `latest`. To inspect the running service on the VPS:
 
 ```bash
 cd /home/oci-2/smtp-service-server
