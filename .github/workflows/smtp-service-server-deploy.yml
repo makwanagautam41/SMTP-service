@@ -56,11 +56,13 @@ jobs:
       - name: Deploy image on VPS
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_SSH_USER: ${{ secrets.VPS_SSH_USER }}
           VPS_SSH_PORT: ${{ secrets.VPS_SSH_PORT }}
+          VPS_DEPLOY_PATH: ${{ secrets.VPS_DEPLOY_PATH }}
         run: |
           set -euo pipefail
           port="${VPS_SSH_PORT:-22}"
           ssh -p "$port" -i "$HOME/.ssh/deploy_key" \
             -o BatchMode=yes -o StrictHostKeyChecking=yes \
-            "oci-2@$VPS_HOST" \
-            "cd /home/oci-2/smtp-service-server && IMAGE_TAG=latest docker compose pull smtp-server && IMAGE_TAG=latest docker compose down && IMAGE_TAG=latest docker compose up -d --wait --wait-timeout 120 --remove-orphans"
+            "$VPS_SSH_USER@$VPS_HOST" \
+            "cd '$VPS_DEPLOY_PATH' && IMAGE_TAG=latest docker compose pull smtp-server && IMAGE_TAG=latest docker compose down && IMAGE_TAG=latest docker compose up -d --wait --wait-timeout 120 --remove-orphans"

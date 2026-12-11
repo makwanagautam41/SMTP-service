@@ -580,22 +580,24 @@ cd smtp-service-server
 npm run docker:build
 ```
 
-The `Deploy SMTP Service Server` GitHub Actions workflow builds and publishes the image to `makwanagautam/smtp-service-server` on every push to `main`, tagging it with the commit SHA and `latest`. It then connects to the VPS and pulls `latest` using the existing Compose file at `/home/oci-2/smtp-service-server/docker-compose.yml`, takes the service down, and starts it again with the new image.
+The `Deploy SMTP Service Server` GitHub Actions workflow builds and publishes the image to `makwanagautam/smtp-service-server` on every push to `main`, tagging it with the commit SHA and `latest`. It then connects to the VPS and pulls `latest` using the existing Compose file in `VPS_DEPLOY_PATH`, takes the service down, and starts it again with the new image.
 
 #### Configure the VPS and GitHub
 
-The VPS deployment directory and Compose file already exist at `/home/oci-2/smtp-service-server`. Keep its runtime `.env` on the VPS; the workflow only runs Docker Compose there and does not upload or replace the Compose file or environment.
+Set `VPS_SSH_USER` to `oci-2` and `VPS_DEPLOY_PATH` to `/home/oci-2/smtp-service-server` for the current VPS. Its Compose file and runtime `.env` must already exist there; the workflow only runs Docker Compose and does not upload or replace either file.
 
 Add these repository secrets under **Settings → Secrets and variables → Actions**:
 
 - `DOCKERHUB_USERNAME` — Docker Hub account that owns `makwanagautam/smtp-service-server` (currently `makwanagautam`)
 - `DOCKERHUB_TOKEN` — Docker Hub access token with permission to push the image
 - `VPS_HOST` — VPS hostname or IP address
-- `VPS_SSH_PRIVATE_KEY` — private key matching a public key authorized for the `oci-2` account
+- `VPS_SSH_USER` — VPS SSH account (currently `oci-2`)
+- `VPS_SSH_PRIVATE_KEY` — private key matching a public key authorized for the VPS SSH account
 - `VPS_SSH_KNOWN_HOSTS` — verified `known_hosts` entry for the VPS
 - `VPS_SSH_PORT` — SSH port (optional; defaults to `22`)
+- `VPS_DEPLOY_PATH` — absolute path containing the VPS `docker-compose.yml` and `.env`
 
-Store the private key contents in `VPS_SSH_PRIVATE_KEY` (never the public key). Ensure its matching public key is in `/home/oci-2/.ssh/authorized_keys`, and that `oci-2` can run `docker compose` without an interactive password prompt. The Docker Hub image must be public so the VPS can pull it without credentials. For `VPS_SSH_KNOWN_HOSTS`, add the host key obtained and verified through a trusted channel; for a non-default SSH port, the entry should use `[host]:port`.
+Store the private key contents in `VPS_SSH_PRIVATE_KEY` (never the public key). Ensure its matching public key is in the SSH account's `~/.ssh/authorized_keys`, and that the account can run `docker compose` without an interactive password prompt. The Docker Hub image must be public so the VPS can pull it without credentials. For `VPS_SSH_KNOWN_HOSTS`, add the host key obtained and verified through a trusted channel; for a non-default SSH port, the entry should use `[host]:port`.
 
 After configuration, pushing to `main` builds and pushes both the commit-SHA tag and `latest`, then restarts the service using `latest`. To inspect the running service on the VPS:
 
