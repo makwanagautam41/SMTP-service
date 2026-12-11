@@ -5,7 +5,7 @@ import Email from "../models/Email.js";
 import ApiKey from "../models/ApiKey.js";
 import AppCredential from "../models/AppCredential.js";
 import { decrypt } from "../utils/encryption.util.js";
-import { info, error } from "../utils/logger.js";
+import { error } from "../utils/logger.js";
 import { emitEmailEvent } from "../routes/emailEventsRoutes.js";
 
 const transporterCache = new Map();
@@ -52,7 +52,6 @@ function createWorker(env) {
       { sort: { createdAt: 1 }, new: true },
     );
 
-    if (claimed) info(`Worker ${WORKER_ID}: claimed ${claimed._id}`);
     return claimed;
   }
 
@@ -93,7 +92,7 @@ function createWorker(env) {
           error: msg,
         });
 
-        error(`Worker ${WORKER_ID}: invalid domain for ${claimed.to} → ${msg}`);
+        error(`Worker ${WORKER_ID}: invalid domain for email ${claimed._id} → ${msg}`);
         return;
       }
 
@@ -118,7 +117,6 @@ function createWorker(env) {
 
         sender = env.SMTP_RELAY_USER;
         cacheKey = `system_${env.SMTP_RELAY_USER}`;
-        info(`Worker ${WORKER_ID}: SYSTEM SMTP → ${claimed.to}`);
       } else {
         let cred = null;
         const explicitCredId = claimed.appCredential || claimed.meta?.appCredentialId;
@@ -173,7 +171,6 @@ function createWorker(env) {
         sender = cred.appUserEmail;
         const versionTs = cred.updatedAt ? new Date(cred.updatedAt).getTime() : 0;
         cacheKey = `user_${cred._id}_${cred.appUserEmail}_${versionTs}`;
-        info(`Worker ${WORKER_ID}: USER SMTP (${cred.appName}) → ${claimed.to}`);
       }
 
       const transporter = getTransporter(cfg, cacheKey);
@@ -211,7 +208,6 @@ function createWorker(env) {
       }
 
       emitEmailEvent(claimed._id.toString(), "sent");
-      info(`Worker ${WORKER_ID}: sent ${claimed._id}`);
     } catch (e) {
       const msg = e?.message || "Unknown email send error";
       const delay = Math.min(
@@ -269,11 +265,8 @@ function createWorker(env) {
     }
 
     if (!claimedBatch.length) {
-      info(`Worker ${WORKER_ID}: found 0 pending emails.`);
       return { processed: 0 };
     }
-
-    info(`Worker ${WORKER_ID}: processing ${claimedBatch.length} emails.`);
 
     const chunks = [];
     for (let i = 0; i < claimedBatch.length; i += MAX_PARALLEL)
@@ -285,13 +278,7 @@ function createWorker(env) {
     return { processed: claimedBatch.length };
   }
 
-  function logCacheSize() {
-    info(
-      `Worker ${WORKER_ID}: transporter cache size ${transporterCache.size}`,
-    );
-  }
-
-  return { tick, logCacheSize, id: WORKER_ID };
+  return { tick, id: WORKER_ID };
 }
 
 export function getWorker() {

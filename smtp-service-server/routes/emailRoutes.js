@@ -1,6 +1,5 @@
 import express from "express";
 import Email from "../models/Email.js";
-import { info } from "../utils/logger.js";
 import { apiKeyAuth } from "../middleware/apiKeyAuth.js";
 import { internalSecretAuth } from "../middleware/internalSecretAuth.js";
 import { getWorker } from "../workers/worker.js";
@@ -15,7 +14,6 @@ function wakeWorker() {
       getWorker()
         .tick()
         .catch(() => {});
-      setTimeout(() => getWorker().logCacheSize(), 0);
     });
   } catch {}
 }
@@ -90,8 +88,6 @@ router.post("/send", async (req, res) => {
       user,
       isSystem: req.isSystem,
     });
-
-    info("Queued email id:", email._id);
 
     wakeWorker();
 

@@ -12,7 +12,7 @@ import cookieParser from "cookie-parser";
 import emailEventsRoutes from "./routes/emailEventsRoutes.js";
 import { emailSendLimiter, emailStatusLimiter, generalApiLimiter } from "./middleware/rateLimiter.js";
 
-dotenv.config();
+dotenv.config({ quiet: true });
 const app = express();
 
 app.set("trust proxy", 1);
