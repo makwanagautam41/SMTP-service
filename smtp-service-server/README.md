@@ -385,6 +385,27 @@ Request → CORS → JSON Parser → apiKeyAuth → Route Handler
 
 ## 📊 API Endpoints
 
+### Health Check (VPS only)
+
+**GET** `/health`
+
+Returns service details only when `VPS=true` is set in the environment.
+Without it, the route responds with `404 Not Found`. The `version` field is read
+from `package.json`, so it always matches the deployed server build.
+
+**Response:**
+```json
+{
+  "ok": true,
+  "service": "smtplite-service-server",
+  "version": "1.0.0",
+  "environment": "production",
+  "uptimeSeconds": 3600,
+  "database": "connected",
+  "timestamp": "2025-01-15T10:00:00.000Z"
+}
+```
+
 ### Send Email
 
 **POST** `/api/email/send`
@@ -546,9 +567,12 @@ data: {"id":"507f...","status":"sent","time":"2025-01-15T10:00:05Z"}
 ```
 
 **Environment Variables:**
-Set all required `.env` variables in Vercel dashboard.
+Set all required `.env` variables in Vercel dashboard. Leave `VPS` unset (or set
+it to `false`) so `GET /health` stays hidden.
 
 ### Traditional VPS/Server
+
+Set `VPS=true` in the server's `.env` to expose `GET /health`.
 
 **Using PM2:**
 
@@ -621,11 +645,13 @@ The API is available on port `HOST_PORT` (default `5000`). MongoDB runs outside 
 - Console output for development
 
 **Worker Logs:**
-```
-⚙️ Worker wkr_abc123: claimed 507f1f77bcf86cd799439011
-📤 Worker wkr_abc123: PUBLIC SMTP for register → user@example.com
-✅ Worker wkr_abc123: sent 507f1f77bcf86cd799439011
-```
+
+The console is intentionally quiet in production:
+
+- Startup, database, and poll failures are logged.
+- Delivery failures log one `[ERROR]` line with the email ID and reason.
+- Per-email claim/send/queue messages and the idle "0 pending emails" poll are
+  no longer logged, so an empty queue does not flood the console.
 
 ### Recommended Tools
 
