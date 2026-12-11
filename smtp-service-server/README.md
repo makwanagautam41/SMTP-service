@@ -580,40 +580,27 @@ cd smtp-service-server
 npm run docker:build
 ```
 
-The `Deploy SMTP Service Server` GitHub Actions workflow builds and publishes the image to `makwanagautam/smtp-service-server` on every push to `main`, tagging it with the commit SHA and `latest`. It then connects to the VPS, updates the Compose file, pulls that exact image, and recreates the service.
+The `Deploy SMTP Service Server` GitHub Actions workflow builds and publishes the image to `makwanagautam/smtp-service-server` on every push to `main`, tagging it with the commit SHA and `latest`. It then connects to the VPS and pulls `latest` using the existing Compose file at `/home/oci-2/smtp-service-server/docker-compose.yml`, takes the service down, and starts it again with the new image.
 
-#### Configure the VPS
+#### Configure the VPS and GitHub
 
-Create the deployment directory on the VPS and copy the example environment file there. Keep the actual `.env` on the VPS; it is not uploaded or stored in Git:
+The VPS deployment directory and Compose file already exist at `/home/oci-2/smtp-service-server`. Keep its runtime `.env` on the VPS; the workflow only runs Docker Compose there and does not upload or replace the Compose file or environment.
 
-```bash
-mkdir -p /opt/smtp-service-server/deployment
-scp deployment/.env.example YOUR_VPS_USER@YOUR_VPS_HOST:/opt/smtp-service-server/deployment/.env
-```
-
-Edit `/opt/smtp-service-server/deployment/.env` on the VPS and replace all placeholders, especially `MONGO_URI`, `JWT_SECRET`, `APP_ENCRYPTION_KEY`, `INTERNAL_SERVER_SECRET`, and the SMTP settings. `MONGO_URI` must point to your hosted MongoDB instance. For MongoDB Atlas, allow the VPS's public IP in the project's Network Access settings. Generate an encryption key with:
-
-```bash
-openssl rand -base64 32
-```
-
-The Docker Hub image must be public so the VPS can pull it without credentials. Add these repository secrets under **Settings → Secrets and variables → Actions**:
+Add these repository secrets under **Settings → Secrets and variables → Actions**:
 
 - `DOCKERHUB_USERNAME` — Docker Hub account that owns `makwanagautam/smtp-service-server` (currently `makwanagautam`)
 - `DOCKERHUB_TOKEN` — Docker Hub access token with permission to push the image
 - `VPS_HOST` — VPS hostname or IP address
-- `VPS_SSH_USER` — SSH user with permission to run Docker Compose
-- `VPS_SSH_PRIVATE_KEY` — private key authorized for that VPS user
+- `VPS_SSH_PRIVATE_KEY` — private key matching a public key authorized for the `oci-2` account
 - `VPS_SSH_KNOWN_HOSTS` — verified `known_hosts` entry for the VPS
-- `VPS_SSH_PORT` — SSH port (usually `22`)
-- `VPS_DEPLOY_PATH` — absolute deployment directory (for example `/opt/smtp-service-server/deployment`)
+- `VPS_SSH_PORT` — SSH port (optional; defaults to `22`)
 
-For `VPS_SSH_KNOWN_HOSTS`, add the host key obtained and verified through a trusted channel; for a non-default SSH port, the entry should use `[host]:port`. Ensure the VPS user can run `docker compose` without an interactive password prompt.
+Store the private key contents in `VPS_SSH_PRIVATE_KEY` (never the public key). Ensure its matching public key is in `/home/oci-2/.ssh/authorized_keys`, and that `oci-2` can run `docker compose` without an interactive password prompt. The Docker Hub image must be public so the VPS can pull it without credentials. For `VPS_SSH_KNOWN_HOSTS`, add the host key obtained and verified through a trusted channel; for a non-default SSH port, the entry should use `[host]:port`.
 
-After configuration, pushing to `main` builds and pushes both the commit-SHA tag and `latest`, then deploys the SHA-tagged version. To inspect the running service on the VPS:
+After configuration, pushing to `main` builds and pushes both the commit-SHA tag and `latest`, then restarts the service using `latest`. To inspect the running service on the VPS:
 
 ```bash
-cd /opt/smtp-service-server/deployment
+cd /home/oci-2/smtp-service-server
 docker compose ps
 docker compose logs -f smtp-server
 ```
