@@ -5,7 +5,7 @@ import AdminSession from "../models/AdminSession.js";
 export const CONSOLE_ROLES = ["employee", "admin", "administrative"];
 export const CONSOLE_IDLE_MS = Number(process.env.CONSOLE_IDLE_MS || 5 * 60 * 1000);
 export const CONSOLE_ABSOLUTE_MS = Number(
-  process.env.CONSOLE_ABSOLUTE_MS || 15 * 60 * 1000
+  process.env.CONSOLE_ABSOLUTE_MS || 12 * 60 * 60 * 1000
 );
 export const CONSOLE_OTP_TTL_MS = Number(
   process.env.CONSOLE_OTP_TTL_MS || 5 * 60 * 1000
@@ -85,10 +85,6 @@ export const protectConsole = async (req, res, next) => {
       await session.save();
       return res.status(403).json({ success: false, message: "Console access revoked" });
     }
-
-    session.lastSeenAt = new Date();
-    session.expiresAt = new Date(Math.min(now + CONSOLE_IDLE_MS, session.absoluteExpiresAt.getTime()));
-    await session.save();
 
     req.consoleUser = user;
     req.consoleSession = session;

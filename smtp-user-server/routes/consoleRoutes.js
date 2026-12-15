@@ -3,8 +3,12 @@ import { protectConsole, requireMinRole } from "../middleware/adminAuth.js";
 import {
   addConsoleIncidentNote,
   addConsoleTicketNote,
+  beginConsoleAuthenticatorSetup,
   createConsoleIncident,
+  disableConsoleAuthenticator,
   deleteConsoleEmail,
+  enableConsoleAuthenticator,
+  getConsoleAuthenticatorStatus,
   getConsoleEmail,
   getConsoleEmails,
   getConsoleHealth,
@@ -22,6 +26,7 @@ import {
   resolveConsoleLog,
   resolveConsoleTicket,
   retryConsoleEmail,
+  revokeConsoleTrustedDevices,
   updateConsoleIncident,
   updateConsoleTicket,
   updateConsoleUserAccess,
@@ -34,6 +39,10 @@ import {
   testRedisConfig,
   updateRedisConfig,
 } from "../controllers/redisConfigController.js";
+import {
+  getEmailDeliverySettings,
+  updateEmailDeliverySetting,
+} from "../controllers/emailDeliveryController.js";
 
 const router = express.Router();
 
@@ -45,6 +54,13 @@ router.use(protectConsole);
 router.get("/session", getConsoleSession);
 router.post("/session/heartbeat", heartbeatConsoleSession);
 router.post("/session/logout", logoutConsoleSession);
+router.get("/authenticator", getConsoleAuthenticatorStatus);
+router.post("/authenticator/setup", beginConsoleAuthenticatorSetup);
+router.post("/authenticator/enable", enableConsoleAuthenticator);
+router.post("/authenticator/disable", disableConsoleAuthenticator);
+router.delete("/authenticator/devices", revokeConsoleTrustedDevices);
+router.get("/email-delivery", requireMinRole("admin"), getEmailDeliverySettings);
+router.patch("/email-delivery", requireMinRole("admin"), updateEmailDeliverySetting);
 
 router.get("/overview", getConsoleOverview);
 router.get("/health", getConsoleHealth);

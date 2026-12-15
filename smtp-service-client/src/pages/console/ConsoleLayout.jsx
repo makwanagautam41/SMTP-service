@@ -10,6 +10,7 @@ import {
   IconMail,
   IconMessages,
   IconShieldCheck,
+  IconSettings,
   IconTerminal2,
   IconUsers,
 } from "@tabler/icons-react";
@@ -34,6 +35,8 @@ const NAV = [
   { to: "/console/support", label: "Support", icon: IconMessages },
   { to: "/console/incidents", label: "Incidents", icon: IconAlertTriangle },
   { to: "/console/redis", label: "Redis", icon: IconDatabase, minRole: "admin" },
+  { to: "/console/security", label: "Security", icon: IconShieldCheck },
+  { to: "/console/email-settings", label: "Email controls", icon: IconSettings, minRole: "admin" },
   { to: "/console/logs", label: "System logs", icon: IconTerminal2 },
   { to: "/console/health", label: "Health", icon: IconActivity },
 ];

@@ -71,6 +71,40 @@ export class ApiError extends Error {
 
 let onUnauthorizedCallback = null;
 let onConsoleUnauthorizedCallback = null;
+let activeRequestCount = 0;
+const requestProgressListeners = new Set();
+
+function notifyRequestProgress() {
+  requestProgressListeners.forEach((listener) => listener(activeRequestCount));
+}
+
+export function subscribeToRequestProgress(listener) {
+  requestProgressListeners.add(listener);
+  listener(activeRequestCount);
+  return () => requestProgressListeners.delete(listener);
+}
+
+export function beginTrackedRequest() {
+  activeRequestCount += 1;
+  notifyRequestProgress();
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    activeRequestCount = Math.max(activeRequestCount - 1, 0);
+    notifyRequestProgress();
+  };
+}
+
+function beginAxiosRequest(config) {
+  if (config.__skipProgress) return config;
+  config.__releaseRequestProgress = beginTrackedRequest();
+  return config;
+}
+
+function endAxiosRequest(config) {
+  config?.__releaseRequestProgress?.();
+}
 
 export function registerUnauthorizedHandler(handler) {
   onUnauthorizedCallback = handler;
@@ -96,12 +130,16 @@ apiClient.interceptors.request.use((config) => {
   if (consoleToken && !config.headers["x-console-token"]) {
     config.headers["x-console-token"] = consoleToken;
   }
-  return config;
+  return beginAxiosRequest(config);
 });
 
 apiClient.interceptors.response.use(
-  (response) => response.data,
+  (response) => {
+    endAxiosRequest(response.config);
+    return response.data;
+  },
   (error) => {
+    endAxiosRequest(error.config);
     const requestUrl = error.config?.url || "";
     const isNetworkFailure = !error.response && error.code !== "ERR_CANCELED";
     const method = String(error.config?.method || "get").toLowerCase();
@@ -158,9 +196,15 @@ export const smtpApiClient = axios.create({
   timeout: 30000,
 });
 
+smtpApiClient.interceptors.request.use(beginAxiosRequest);
+
 smtpApiClient.interceptors.response.use(
-  (response) => response.data,
+  (response) => {
+    endAxiosRequest(response.config);
+    return response.data;
+  },
   (error) => {
+    endAxiosRequest(error.config);
     const status = error.response?.status || 500;
     const data = error.response?.data || null;
     const message =

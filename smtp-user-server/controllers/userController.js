@@ -152,15 +152,28 @@ export const registerUser = async (req, res) => {
       </div>
     `;
 
-    const sendResp = await sendEmail(
-      {
-        to: email,
-        subject: "Verify your SMTPLite account",
-        html,
-        from: process.env.SMTPLITE_RELAY_USER || undefined,
-      },
-      { waitForStatus: true }
-    );
+    let sendResp;
+    try {
+      sendResp = await sendEmail(
+        {
+          to: email,
+          subject: "Verify your SMTPLite account",
+          html,
+          type: "account-verification",
+          from: process.env.SMTPLITE_RELAY_USER || undefined,
+        },
+        { waitForStatus: true }
+      );
+    } catch (emailErr) {
+      if (emailErr.response?.data?.code !== "EMAIL_DELIVERY_DISABLED") {
+        throw emailErr;
+      }
+      return res.status(201).json({
+        message:
+          "Account created, but verification email delivery is disabled. Contact an administrator to activate the account.",
+        code: "EMAIL_DELIVERY_DISABLED",
+      });
+    }
 
     const emailId = sendResp?.emailId || null;
     const status = sendResp?.status || "queued";
@@ -429,7 +442,10 @@ export const requestEmailChangeOtp = async (req, res) => {
     } catch (emailErr) {
       console.error("Failed to dispatch OTP email:", emailErr.message);
       return res.status(502).json({
-        message: "Unable to send verification email. Please try again shortly.",
+        message:
+          emailErr.response?.data?.code === "EMAIL_DELIVERY_DISABLED"
+            ? "Email delivery is disabled by an administrator."
+            : "Unable to send verification email. Please try again shortly.",
       });
     }
 
@@ -605,15 +621,29 @@ export const forgotPassword = async (req, res) => {
       </div>
     `;
 
-    const sendResp = await sendEmail(
-      {
-        to: email,
-        subject: "Reset your SMTPLite password",
-        html,
-        from: process.env.SMTPLITE_RELAY_USER || undefined,
-      },
-      { waitForStatus: true }
-    );
+    let sendResp;
+    try {
+      sendResp = await sendEmail(
+        {
+          to: email,
+          subject: "Reset your SMTPLite password",
+          html,
+          type: "password-reset",
+          from: process.env.SMTPLITE_RELAY_USER || undefined,
+        },
+        { waitForStatus: true }
+      );
+    } catch (emailErr) {
+      if (emailErr.response?.data?.code !== "EMAIL_DELIVERY_DISABLED") {
+        throw emailErr;
+      }
+      user.resetPasswordToken = null;
+      user.resetPasswordExpires = null;
+      await user.save();
+      return res.status(200).json({
+        message: "If an account exists, a password reset email will be sent.",
+      });
+    }
 
     const emailId = sendResp?.emailId || null;
     const status = sendResp?.status || "queued";
@@ -628,6 +658,15 @@ export const forgotPassword = async (req, res) => {
       return res.status(200).json({
         message: "Password reset email sent successfully.",
         emailId,
+      });
+    }
+
+    if (status === "suppressed") {
+      user.resetPasswordToken = null;
+      user.resetPasswordExpires = null;
+      await user.save();
+      return res.status(200).json({
+        message: "If an account exists, a password reset email will be sent.",
       });
     }
 

@@ -7,11 +7,12 @@ const emailSchema = new mongoose.Schema({
   subject: { type: String, default: "" },
   text: { type: String, default: "" },
   html: { type: String, default: "" },
+  type: { type: String, default: "system-other" },
 
   // internal delivery data
   status: {
     type: String,
-    enum: ["pending", "sending", "sent", "failed"],
+    enum: ["pending", "sending", "sent", "failed", "suppressed"],
     default: "pending",
   },
   attempts: { type: Number, default: 0 },

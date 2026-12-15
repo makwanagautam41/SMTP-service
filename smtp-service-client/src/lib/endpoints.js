@@ -97,8 +97,20 @@ export const consoleEndpoints = {
   requestOtp: (payload) => apiClient.post("/console/auth/request-otp", payload),
   verifyOtp: (payload) => apiClient.post("/console/auth/verify-otp", payload),
   session: () => apiClient.get("/console/session"),
-  heartbeat: () => apiClient.post("/console/session/heartbeat"),
+  heartbeat: () =>
+    apiClient.post("/console/session/heartbeat", {}, { __skipProgress: true }),
   logout: () => apiClient.post("/console/session/logout"),
+  authenticator: () => apiClient.get("/console/authenticator"),
+  beginAuthenticatorSetup: (password) =>
+    apiClient.post("/console/authenticator/setup", { password }),
+  enableAuthenticator: (code) =>
+    apiClient.post("/console/authenticator/enable", { code }),
+  disableAuthenticator: (code) =>
+    apiClient.post("/console/authenticator/disable", { code }),
+  revokeTrustedDevices: () => apiClient.delete("/console/authenticator/devices"),
+  emailDeliverySettings: () => apiClient.get("/console/email-delivery"),
+  updateEmailDeliverySetting: (type, enabled) =>
+    apiClient.patch("/console/email-delivery", { type, enabled }),
   overview: () => apiClient.get("/console/overview"),
   health: () => apiClient.get("/console/health"),
   logs: (params = {}) => apiClient.get(`/console/logs?${new URLSearchParams(params).toString()}`),

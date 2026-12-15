@@ -85,7 +85,7 @@ export default function ConsoleEmails() {
       <PageHeader
         eyebrow="Delivery"
         title="Email logs"
-        description="Inspect every queued, sent, and failed message for users and the SMTPLite system mailbox."
+        description="Inspect every queued, sent, failed, or policy-suppressed message for users and the SMTPLite system mailbox."
         actions={
           <Button
             variant="outline"
@@ -168,6 +168,7 @@ export default function ConsoleEmails() {
                     <SelectItem value="sending">Sending</SelectItem>
                     <SelectItem value="sent">Sent</SelectItem>
                     <SelectItem value="failed">Failed</SelectItem>
+                    <SelectItem value="suppressed">Suppressed</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -339,6 +340,7 @@ export default function ConsoleEmails() {
                   ["From", selected.from],
                   ["Reply-To", selected.replyTo || selected.from],
                   ["Subject", selected.subject],
+                  ["Type", selected.type || "system-other"],
                   ["Created", formatDate(selected.createdAt)],
                   ["Sent", selected.sentAt ? formatDate(selected.sentAt) : "—"],
                   ["Attempts", selected.attempts ?? 0],

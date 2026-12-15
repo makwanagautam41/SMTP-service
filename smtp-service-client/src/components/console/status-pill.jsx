@@ -8,6 +8,7 @@ const TONES = {
   closed: "border-border bg-muted text-muted-foreground",
   ok: "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
   failed: "border-destructive/30 bg-destructive/10 text-destructive",
+  suppressed: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
   error: "border-destructive/30 bg-destructive/10 text-destructive",
   critical: "border-destructive/40 bg-destructive/15 text-destructive",
   urgent: "border-orange-500/30 bg-orange-500/10 text-orange-700 dark:text-orange-400",

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { consoleEndpoints } from "@/lib/endpoints";
@@ -29,8 +29,15 @@ export function useConsoleSessionQuery() {
 }
 
 export function useConsoleRequestOtpMutation() {
+  const qc = useQueryClient();
   return useMutation({
     mutationFn: (payload) => consoleEndpoints.requestOtp(payload),
+    onSuccess: (data) => {
+      if (!data?.token) return;
+      setConsoleToken(data.token);
+      qc.setQueryData(queryKeys.console.session(), data);
+      toast.success("Trusted browser verified");
+    },
   });
 }
 
@@ -48,6 +55,7 @@ export function useConsoleVerifyOtpMutation() {
 
 export function useConsoleHeartbeat() {
   const qc = useQueryClient();
+  const heartbeatErrorReported = useRef(false);
   const mutation = useMutation({
     mutationFn: consoleEndpoints.heartbeat,
     onSuccess: (data) => {
@@ -60,22 +68,112 @@ export function useConsoleHeartbeat() {
             }
           : current,
       );
+      heartbeatErrorReported.current = false;
     },
-    onError: () => {
-      clearConsoleToken();
-      qc.setQueryData(queryKeys.console.session(), null);
+    onError: (error) => {
+      if (error?.status === 401 || error?.status === 403) {
+        clearConsoleToken();
+        qc.setQueryData(queryKeys.console.session(), null);
+        return;
+      }
+      if (!heartbeatErrorReported.current) {
+        toast.error(
+          "Unable to refresh the console session. It will retry while you are active.",
+        );
+        heartbeatErrorReported.current = true;
+      }
     },
   });
+  const mutationRef = useRef(mutation);
+  mutationRef.current = mutation;
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      if (getConsoleToken()) mutation.mutate();
-    }, 60 * 1000);
-    return () => clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const activeWindowMs = 25 * 1000;
+    const lastActivity = { current: Date.now() };
+    const markActivity = () => {
+      lastActivity.current = Date.now();
+    };
+    const heartbeat = () => {
+      const recentlyActive = Date.now() - lastActivity.current <= activeWindowMs;
+      if (
+        document.visibilityState === "visible" &&
+        recentlyActive &&
+        getConsoleToken() &&
+        !mutationRef.current.isPending
+      ) {
+        mutationRef.current.mutate();
+      }
+    };
+    const activityEvents = [
+      "pointerdown",
+      "pointermove",
+      "keydown",
+      "touchstart",
+      "scroll",
+    ];
+    activityEvents.forEach((event) =>
+      window.addEventListener(event, markActivity, { passive: true }),
+    );
+    document.addEventListener("visibilitychange", markActivity);
+    const interval = setInterval(heartbeat, 15 * 1000);
+    return () => {
+      clearInterval(interval);
+      activityEvents.forEach((event) =>
+        window.removeEventListener(event, markActivity),
+      );
+      document.removeEventListener("visibilitychange", markActivity);
+    };
   }, []);
 
   return mutation;
+}
+
+export function useConsoleAuthenticatorQuery() {
+  return useQuery({
+    queryKey: queryKeys.console.authenticator(),
+    queryFn: consoleEndpoints.authenticator,
+    staleTime: 30 * 1000,
+    retry: false,
+  });
+}
+
+export function useConsoleAuthenticatorSetupMutation() {
+  return useMutation({
+    mutationFn: (password) => consoleEndpoints.beginAuthenticatorSetup(password),
+  });
+}
+
+export function useConsoleAuthenticatorEnableMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (code) => consoleEndpoints.enableAuthenticator(code),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.console.authenticator() });
+      toast.success("Authenticator enabled");
+    },
+  });
+}
+
+export function useConsoleAuthenticatorDisableMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (code) => consoleEndpoints.disableAuthenticator(code),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.console.authenticator() });
+      toast.success("Authenticator disabled");
+    },
+  });
+}
+
+export function useConsoleRevokeTrustedDevicesMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: consoleEndpoints.revokeTrustedDevices,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.console.authenticator() });
+      toast.success("Remembered browsers revoked");
+    },
+  });
 }
 
 export function useConsoleLogoutMutation() {
@@ -91,6 +189,27 @@ export function useConsoleLogoutMutation() {
     onError: () => {
       clearConsoleToken();
       qc.setQueryData(queryKeys.console.session(), null);
+    },
+  });
+}
+
+export function useConsoleEmailDeliverySettingsQuery() {
+  return useQuery({
+    queryKey: queryKeys.console.emailDelivery(),
+    queryFn: consoleEndpoints.emailDeliverySettings,
+    staleTime: 15 * 1000,
+    retry: false,
+  });
+}
+
+export function useConsoleUpdateEmailDeliverySettingMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ type, enabled }) =>
+      consoleEndpoints.updateEmailDeliverySetting(type, enabled),
+    onSuccess: (data) => {
+      qc.setQueryData(queryKeys.console.emailDelivery(), data);
+      toast.success("Email delivery setting updated");
     },
   });
 }

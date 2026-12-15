@@ -110,7 +110,11 @@ async function waitEmailStatus(
 
         try {
           const evt = JSON.parse(line.slice(5).trim());
-          if (evt?.status === "sent" || evt?.status === "failed") {
+          if (
+            evt?.status === "sent" ||
+            evt?.status === "failed" ||
+            evt?.status === "suppressed"
+          ) {
             try {
               await reader.cancel();
             } catch {}

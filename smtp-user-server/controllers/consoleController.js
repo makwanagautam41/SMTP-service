@@ -4,6 +4,8 @@ import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 import User from "../models/User.js";
 import AdminSession from "../models/AdminSession.js";
+import TrustedConsoleDevice from "../models/TrustedConsoleDevice.js";
+import EmailDeliveryPolicy from "../models/EmailDeliveryPolicy.js";
 import Email from "../models/Email.js";
 import ApiKey from "../models/ApiKey.js";
 import AppCredential from "../models/AppCredential.js";
@@ -17,6 +19,11 @@ import { writeSystemLog } from "../utils/systemLog.js";
 import { bumpSupportTicketCacheVersion } from "../utils/supportTicketCache.js";
 import { escapeHtml } from "../utils/escapeHtml.js";
 import { notifyAdministrators } from "../utils/notifications.js";
+import { decrypt, encrypt } from "../utils/encryption.util.js";
+import {
+  generateTotpSecret,
+  verifyTotp,
+} from "../utils/consoleTotp.js";
 import {
   CONSOLE_ABSOLUTE_MS,
   CONSOLE_IDLE_MS,
@@ -28,6 +35,9 @@ import {
 } from "../middleware/adminAuth.js";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const TRUSTED_DEVICE_COOKIE = "console_trusted_device";
+const TRUSTED_DEVICE_MS = 30 * 24 * 60 * 60 * 1000;
+const TOTP_SETUP_TTL_MS = 10 * 60 * 1000;
 
 function safeRegex(value) {
   return String(value || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -70,10 +80,111 @@ function otpKey(userId) {
   return `console:otp:${userId}`;
 }
 
+function totpSetupKey(userId) {
+  return `console:totp:setup:${userId}`;
+}
+
 function maskEmail(email = "") {
   const [name, domain] = String(email).split("@");
   if (!domain) return "";
   return `${name.slice(0, 2)}***@${domain}`;
+}
+
+function buildOtpAuthUri(user, secret) {
+  const issuer = "SMTPLite Console";
+  const label = `${issuer}:${user.email}`;
+  const params = new URLSearchParams({
+    secret,
+    issuer,
+    algorithm: "SHA1",
+    digits: "6",
+    period: "30",
+  });
+  return `otpauth://totp/${encodeURIComponent(label)}?${params.toString()}`;
+}
+
+async function openConsoleSession(req, res, user) {
+  await AdminSession.updateMany(
+    { user: user._id, revokedAt: null },
+    { $set: { revokedAt: new Date() } },
+  );
+
+  const rawToken = crypto.randomBytes(32).toString("hex");
+  const session = await AdminSession.create({
+    user: user._id,
+    tokenHash: hashToken(rawToken),
+    role: user.role,
+    ip: req.ip,
+    userAgent: req.headers["user-agent"] || "",
+    lastSeenAt: new Date(),
+    expiresAt: new Date(Date.now() + CONSOLE_IDLE_MS),
+    absoluteExpiresAt: new Date(Date.now() + CONSOLE_ABSOLUTE_MS),
+  });
+
+  res.cookie("console_token", rawToken, consoleCookieOptions(req));
+  return { token: rawToken, session };
+}
+
+async function rememberConsoleDevice(req, user) {
+  const rawToken = crypto.randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + TRUSTED_DEVICE_MS);
+  await TrustedConsoleDevice.create({
+    user: user._id,
+    tokenHash: hashToken(rawToken),
+    userAgent: req.headers["user-agent"] || "",
+    expiresAt,
+    lastUsedAt: new Date(),
+  });
+  return { rawToken, expiresAt };
+}
+
+async function completeConsoleLogin(req, res, user, method, trustDevice = false) {
+  const trustedDevice = trustDevice
+    ? await rememberConsoleDevice(req, user)
+    : null;
+  const { token, session } = await openConsoleSession(req, res, user);
+  if (trustedDevice) {
+    res.cookie(TRUSTED_DEVICE_COOKIE, trustedDevice.rawToken, {
+      ...consoleCookieOptions(req),
+      maxAge: TRUSTED_DEVICE_MS,
+    });
+  }
+
+  await writeSystemLog({
+    level: "info",
+    category: "security",
+    message: "Console session opened",
+    userId: String(user._id),
+    userEmail: user.email,
+    ip: req.ip,
+    userAgent: req.headers["user-agent"] || "",
+    requestId: req.requestId,
+    meta: {
+      sessionId: String(session._id),
+      role: user.role,
+      method,
+      trustedDevice: Boolean(trustedDevice),
+    },
+  });
+
+  return {
+    success: true,
+    token,
+    expiresAt: session.expiresAt,
+    absoluteExpiresAt: session.absoluteExpiresAt,
+    trustedDeviceExpiresAt: trustedDevice?.expiresAt || null,
+    user: formatConsoleUser(user),
+  };
+}
+
+async function incrementOtpAttempts(userId, state) {
+  state.attempts = Number(state.attempts || 0) + 1;
+  await redisSet(
+    otpKey(userId),
+    JSON.stringify(state),
+    Math.max(Number(state.expiresAt) - Date.now(), 1000),
+  );
+  return Math.max(5 - state.attempts, 0);
 }
 
 async function sendConsoleOtpEmail(user, otp) {
@@ -116,14 +227,16 @@ export const requestConsoleOtp = async (req, res) => {
       return res.status(400).json({ success: false, message: "Email and password are required" });
     }
 
-    const user = await User.findOne({ email }).select("+password");
+    const user = await User.findOne({ email }).select(
+      "+password +consoleTotpSecret",
+    );
     const validPassword =
       user && user.password ? await bcrypt.compare(password, user.password).catch(() => false) : false;
 
     // Never reveal whether the account exists or has console access.
     const generic = {
       success: true,
-      message: "If this account has administrative access, a one-time code has been sent.",
+      message: "If this account has administrative access, continue with its configured verification method.",
       expiresInSeconds: Math.round(CONSOLE_OTP_TTL_MS / 1000),
       maskedEmail: maskEmail(email),
     };
@@ -141,6 +254,60 @@ export const requestConsoleOtp = async (req, res) => {
       return res.status(200).json(generic);
     }
 
+    if (user.consoleTotpEnabled) {
+      const trustedToken = req.cookies?.[TRUSTED_DEVICE_COOKIE];
+      if (trustedToken) {
+        const trustedDevice = await TrustedConsoleDevice.findOne({
+          user: user._id,
+          tokenHash: hashToken(trustedToken),
+          revokedAt: null,
+          expiresAt: { $gt: new Date() },
+        });
+
+        if (trustedDevice) {
+          trustedDevice.lastUsedAt = new Date();
+          await trustedDevice.save();
+          const login = await completeConsoleLogin(
+            req,
+            res,
+            user,
+            "trusted-device",
+          );
+          return res.status(200).json(login);
+        }
+
+        res.clearCookie(TRUSTED_DEVICE_COOKIE, consoleCookieOptions(req));
+      }
+
+      const cooldownKey = `console:otp:cooldown:${user._id}`;
+      const existingChallenge = await redisGet(otpKey(user._id));
+      const cooldownActive = Boolean(await redisGet(cooldownKey));
+      let existingState;
+      try {
+        existingState = JSON.parse(existingChallenge || "null");
+      } catch {
+        existingState = null;
+      }
+
+      if (!cooldownActive || existingState?.method !== "authenticator") {
+        await redisSet(
+          otpKey(user._id),
+          JSON.stringify({
+            method: "authenticator",
+            attempts: 0,
+            expiresAt: Date.now() + CONSOLE_OTP_TTL_MS,
+          }),
+          CONSOLE_OTP_TTL_MS,
+        );
+        await redisSet(cooldownKey, "1", 60 * 1000);
+      }
+      return res.status(200).json({
+        ...generic,
+        method: "authenticator",
+        message: "Enter the code from your authenticator app.",
+      });
+    }
+
     const cooldownKey = `console:otp:cooldown:${user._id}`;
     if (await redisGet(cooldownKey)) {
       // Same shape and status as the success path so account existence is not
@@ -154,6 +321,7 @@ export const requestConsoleOtp = async (req, res) => {
       otpKey(user._id),
       JSON.stringify({
         hash: otpHash,
+        method: "email",
         attempts: 0,
         expiresAt: Date.now() + CONSOLE_OTP_TTL_MS,
       }),
@@ -173,7 +341,11 @@ export const requestConsoleOtp = async (req, res) => {
       requestId: req.requestId,
     });
 
-    return res.status(200).json({ ...generic, maskedEmail: maskEmail(user.email) });
+    return res.status(200).json({
+      ...generic,
+      method: "email",
+      maskedEmail: maskEmail(user.email),
+    });
   } catch (err) {
     await writeSystemLog({
       level: "error",
@@ -195,7 +367,9 @@ export const verifyConsoleOtp = async (req, res) => {
       return res.status(400).json({ success: false, message: "Enter a valid 6-digit code" });
     }
 
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email }).select(
+      "+consoleTotpSecret +consoleTotpLastCounter",
+    );
     if (!user || !user.isVerified || !isConsoleUser(user)) {
       return res.status(401).json({ success: false, message: "Invalid console credentials" });
     }
@@ -218,67 +392,80 @@ export const verifyConsoleOtp = async (req, res) => {
       return res.status(401).json({ success: false, message: "Code expired" });
     }
 
+    if (
+      (user.consoleTotpEnabled && state.method !== "authenticator") ||
+      (!user.consoleTotpEnabled && state.method === "authenticator")
+    ) {
+      await redisDel(otpKey(user._id));
+      return res.status(401).json({
+        success: false,
+        message: "Verification method changed. Start sign-in again.",
+      });
+    }
+
     if (Number(state.attempts || 0) >= 5) {
       await redisDel(otpKey(user._id));
       return res.status(429).json({ success: false, message: "Too many invalid attempts. Request a new code." });
     }
 
-    const incoming = Buffer.from(crypto.createHash("sha256").update(otp).digest("hex"), "hex");
-    const expected = Buffer.from(String(state.hash || ""), "hex");
-    const valid = incoming.length === expected.length && crypto.timingSafeEqual(incoming, expected);
+    let totpCounter = null;
+    let valid = false;
+    if (state.method === "authenticator") {
+      if (!user.consoleTotpEnabled || !user.consoleTotpSecret) {
+        await redisDel(otpKey(user._id));
+        return res.status(401).json({ success: false, message: "Authenticator challenge is no longer valid" });
+      }
+      totpCounter = verifyTotp(decrypt(user.consoleTotpSecret), otp, {
+        lastCounter: user.consoleTotpLastCounter ?? -1,
+      });
+      valid = totpCounter !== null;
+    } else if ((state.method === "email" || !state.method) && state.hash) {
+      const incoming = Buffer.from(
+        crypto.createHash("sha256").update(otp).digest("hex"),
+        "hex",
+      );
+      const expected = Buffer.from(String(state.hash), "hex");
+      valid =
+        incoming.length === expected.length &&
+        crypto.timingSafeEqual(incoming, expected);
+    }
 
     if (!valid) {
-      state.attempts = Number(state.attempts || 0) + 1;
-      const remaining = Math.max(5 - state.attempts, 0);
-      await redisSet(
-        otpKey(user._id),
-        JSON.stringify(state),
-        Math.max(Number(state.expiresAt) - Date.now(), 1000)
-      );
+      const remaining = await incrementOtpAttempts(user._id, state);
       return res.status(400).json({
         success: false,
         message: remaining ? `Invalid code. ${remaining} attempt(s) remaining.` : "Too many invalid attempts",
       });
     }
 
+    if (totpCounter !== null) {
+      const counterUpdate = await User.updateOne(
+        {
+          _id: user._id,
+          consoleTotpEnabled: true,
+          consoleTotpLastCounter: { $lt: totpCounter },
+        },
+        { $set: { consoleTotpLastCounter: totpCounter } },
+      );
+      if (counterUpdate.modifiedCount !== 1) {
+        return res.status(400).json({
+          success: false,
+          message: "This authenticator code has already been used",
+        });
+      }
+    }
+
     await redisDel(otpKey(user._id));
-    await AdminSession.updateMany(
-      { user: user._id, revokedAt: null },
-      { $set: { revokedAt: new Date() } }
+    const trustDevice =
+      state.method === "authenticator" && req.body?.trustDevice === true;
+    const login = await completeConsoleLogin(
+      req,
+      res,
+      user,
+      state.method,
+      trustDevice,
     );
-
-    const rawToken = crypto.randomBytes(32).toString("hex");
-    const session = await AdminSession.create({
-      user: user._id,
-      tokenHash: hashToken(rawToken),
-      role: user.role,
-      ip: req.ip,
-      userAgent: req.headers["user-agent"] || "",
-      lastSeenAt: new Date(),
-      expiresAt: new Date(Date.now() + CONSOLE_IDLE_MS),
-      absoluteExpiresAt: new Date(Date.now() + CONSOLE_ABSOLUTE_MS),
-    });
-
-    res.cookie("console_token", rawToken, consoleCookieOptions(req));
-    await writeSystemLog({
-      level: "info",
-      category: "security",
-      message: "Console session opened",
-      userId: String(user._id),
-      userEmail: user.email,
-      ip: req.ip,
-      userAgent: req.headers["user-agent"] || "",
-      requestId: req.requestId,
-      meta: { sessionId: String(session._id), role: user.role },
-    });
-
-    return res.status(200).json({
-      success: true,
-      token: rawToken,
-      expiresAt: session.expiresAt,
-      absoluteExpiresAt: session.absoluteExpiresAt,
-      user: formatConsoleUser(user),
-    });
+    return res.status(200).json(login);
   } catch (err) {
     await writeSystemLog({
       level: "error",
@@ -288,6 +475,177 @@ export const verifyConsoleOtp = async (req, res) => {
       requestId: req.requestId,
     });
     return res.status(500).json({ success: false, message: "Unable to verify console login" });
+  }
+};
+
+export const getConsoleAuthenticatorStatus = async (req, res) => {
+  try {
+    const trustedDevices = await TrustedConsoleDevice.countDocuments({
+      user: req.consoleUser._id,
+      revokedAt: null,
+      expiresAt: { $gt: new Date() },
+    });
+    return res.json({
+      success: true,
+      authenticatorEnabled: req.consoleUser.consoleTotpEnabled === true,
+      trustedDevices,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const beginConsoleAuthenticatorSetup = async (req, res) => {
+  try {
+    const password = String(req.body?.password || "");
+    if (!password) {
+      return res.status(400).json({ success: false, message: "Password is required" });
+    }
+
+    const user = await User.findById(req.consoleUser._id).select(
+      "+password +consoleTotpSecret",
+    );
+    if (!user || !user.password || !(await bcrypt.compare(password, user.password))) {
+      return res.status(401).json({ success: false, message: "Password is incorrect" });
+    }
+    if (user.consoleTotpEnabled) {
+      return res.status(409).json({ success: false, message: "Authenticator is already enabled" });
+    }
+
+    const secret = generateTotpSecret();
+    await redisSet(totpSetupKey(user._id), secret, TOTP_SETUP_TTL_MS);
+    return res.json({
+      success: true,
+      secret,
+      otpauthUri: buildOtpAuthUri(user, secret),
+      expiresInSeconds: TOTP_SETUP_TTL_MS / 1000,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const enableConsoleAuthenticator = async (req, res) => {
+  try {
+    const code = String(req.body?.code || "").trim();
+    if (!/^\d{6}$/.test(code)) {
+      return res.status(400).json({ success: false, message: "Enter a valid 6-digit code" });
+    }
+
+    const secret = await redisGet(totpSetupKey(req.consoleUser._id));
+    if (!secret) {
+      return res.status(410).json({ success: false, message: "Authenticator setup expired. Start again." });
+    }
+    const counter = verifyTotp(secret, code);
+    if (counter === null) {
+      return res.status(400).json({ success: false, message: "Authenticator code is invalid" });
+    }
+
+    const result = await User.updateOne(
+      { _id: req.consoleUser._id, consoleTotpEnabled: { $ne: true } },
+      {
+        $set: {
+          consoleTotpEnabled: true,
+          consoleTotpSecret: encrypt(secret),
+          consoleTotpLastCounter: counter,
+        },
+      },
+    );
+    if (result.modifiedCount !== 1) {
+      return res.status(409).json({ success: false, message: "Authenticator is already enabled" });
+    }
+
+    await redisDel(totpSetupKey(req.consoleUser._id));
+    await TrustedConsoleDevice.updateMany(
+      { user: req.consoleUser._id, revokedAt: null },
+      { $set: { revokedAt: new Date() } },
+    );
+    await writeSystemLog({
+      level: "info",
+      category: "security",
+      message: "Console authenticator enabled",
+      userId: String(req.consoleUser._id),
+      userEmail: req.consoleUser.email,
+      requestId: req.requestId,
+    });
+    return res.json({ success: true, authenticatorEnabled: true });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const disableConsoleAuthenticator = async (req, res) => {
+  try {
+    const code = String(req.body?.code || "").trim();
+    if (!/^\d{6}$/.test(code)) {
+      return res.status(400).json({ success: false, message: "Enter a valid 6-digit code" });
+    }
+    const user = await User.findById(req.consoleUser._id).select(
+      "+consoleTotpSecret",
+    );
+    if (!user?.consoleTotpEnabled || !user.consoleTotpSecret) {
+      return res.status(409).json({ success: false, message: "Authenticator is not enabled" });
+    }
+    const emailPolicy = await EmailDeliveryPolicy.findOne({ key: "global" }).lean();
+    if (emailPolicy?.types?.console_otp === false) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "Enable console email verification before disabling your authenticator.",
+      });
+    }
+    if (verifyTotp(decrypt(user.consoleTotpSecret), code) === null) {
+      return res.status(401).json({ success: false, message: "Authenticator code is invalid" });
+    }
+
+    await User.updateOne(
+      { _id: user._id, consoleTotpEnabled: true },
+      {
+        $set: {
+          consoleTotpEnabled: false,
+          consoleTotpSecret: null,
+          consoleTotpLastCounter: -1,
+        },
+      },
+    );
+    await TrustedConsoleDevice.updateMany(
+      { user: user._id, revokedAt: null },
+      { $set: { revokedAt: new Date() } },
+    );
+    res.clearCookie(TRUSTED_DEVICE_COOKIE, consoleCookieOptions(req));
+    await writeSystemLog({
+      level: "warn",
+      category: "security",
+      message: "Console authenticator disabled",
+      userId: String(user._id),
+      userEmail: user.email,
+      requestId: req.requestId,
+    });
+    return res.json({ success: true, authenticatorEnabled: false });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const revokeConsoleTrustedDevices = async (req, res) => {
+  try {
+    const result = await TrustedConsoleDevice.updateMany(
+      { user: req.consoleUser._id, revokedAt: null },
+      { $set: { revokedAt: new Date() } },
+    );
+    res.clearCookie(TRUSTED_DEVICE_COOKIE, consoleCookieOptions(req));
+    await writeSystemLog({
+      level: "info",
+      category: "security",
+      message: "Remembered console browsers revoked",
+      userId: String(req.consoleUser._id),
+      userEmail: req.consoleUser.email,
+      requestId: req.requestId,
+      meta: { revokedCount: result.modifiedCount },
+    });
+    return res.json({ success: true, revokedCount: result.modifiedCount });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
   }
 };
 
@@ -301,11 +659,24 @@ export const getConsoleSession = async (req, res) => {
 };
 
 export const heartbeatConsoleSession = async (req, res) => {
-  return res.json({
-    success: true,
-    expiresAt: req.consoleSession.expiresAt,
-    absoluteExpiresAt: req.consoleSession.absoluteExpiresAt,
-  });
+  try {
+    const now = Date.now();
+    req.consoleSession.lastSeenAt = new Date(now);
+    req.consoleSession.expiresAt = new Date(
+      Math.min(
+        now + CONSOLE_IDLE_MS,
+        req.consoleSession.absoluteExpiresAt.getTime(),
+      ),
+    );
+    await req.consoleSession.save();
+    return res.json({
+      success: true,
+      expiresAt: req.consoleSession.expiresAt,
+      absoluteExpiresAt: req.consoleSession.absoluteExpiresAt,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
 };
 
 export const logoutConsoleSession = async (req, res) => {

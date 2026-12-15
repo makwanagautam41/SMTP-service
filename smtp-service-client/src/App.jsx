@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import ProtectedRoute from "./pages/ProtectedRoute";
 import ConsoleLayout from "./pages/console/ConsoleLayout";
 import { Toaster } from "@/components/ui/sonner";
+import GlobalRequestProgress from "@/components/shared/GlobalRequestProgress";
 import SiteHeader from "@/components/site/header";
 import SiteFooter from "@/components/site/footer";
 import {
@@ -45,6 +46,8 @@ const ConsoleSupportDetail = lazy(() => import("./pages/console/ConsoleSupportDe
 const ConsoleIncidents = lazy(() => import("./pages/console/ConsoleIncidents"));
 const ConsoleHealth = lazy(() => import("./pages/console/ConsoleHealth"));
 const ConsoleRedis = lazy(() => import("./pages/console/ConsoleRedis"));
+const ConsoleSecurity = lazy(() => import("./pages/console/ConsoleSecurity"));
+const ConsoleEmailSettings = lazy(() => import("./pages/console/ConsoleEmailSettings"));
 
 const App = () => {
   const navigate = useNavigate();
@@ -99,6 +102,7 @@ const App = () => {
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">
       <SiteHeader />
+      <GlobalRequestProgress />
       <Toaster position="top-right" />
 
       <main className="flex-1">
@@ -138,6 +142,8 @@ const App = () => {
               <Route path="incidents" element={<ConsoleIncidents />} />
               <Route path="health" element={<ConsoleHealth />} />
               <Route path="redis" element={<ConsoleRedis />} />
+              <Route path="security" element={<ConsoleSecurity />} />
+              <Route path="email-settings" element={<ConsoleEmailSettings />} />
             </Route>
 
             <Route element={<ProtectedRoute />}>

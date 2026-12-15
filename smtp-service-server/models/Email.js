@@ -7,6 +7,7 @@ const EmailSchema = new mongoose.Schema(
     subject: { type: String },
     text: { type: String },
     html: { type: String },
+    type: { type: String, default: "system-other" },
     meta: { type: mongoose.Schema.Types.Mixed },
     events: { type: [{ status: String, at: Date, error: String }], default: [] },
     isSystem: { type: Boolean, default: false },
@@ -18,7 +19,7 @@ const EmailSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["pending", "sending", "sent", "failed"],
+      enum: ["pending", "sending", "sent", "failed", "suppressed"],
       default: "pending",
       index: true,
     },

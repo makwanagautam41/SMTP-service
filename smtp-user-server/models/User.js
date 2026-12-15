@@ -131,6 +131,20 @@ const userSchema = new mongoose.Schema(
       default: null,
       select: false,
     },
+    consoleTotpEnabled: {
+      type: Boolean,
+      default: false,
+    },
+    consoleTotpSecret: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    consoleTotpLastCounter: {
+      type: Number,
+      default: -1,
+      select: false,
+    },
   },
   { timestamps: true }
 );

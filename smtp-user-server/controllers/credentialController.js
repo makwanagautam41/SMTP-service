@@ -61,7 +61,7 @@ export const createAppCredentials = async (req, res) => {
       </div>
     `;
 
-    let emailResult = { emailId: null, status: "queued" };
+    let emailResult = { emailId: null, status: "pending" };
     try {
       emailResult = await sendEmail(
         {
@@ -75,6 +75,13 @@ export const createAppCredentials = async (req, res) => {
       );
     } catch (emailErr) {
       console.error("App credential creation email notice:", emailErr.message);
+      emailResult = {
+        emailId: null,
+        status:
+          emailErr.response?.data?.code === "EMAIL_DELIVERY_DISABLED"
+            ? "suppressed"
+            : "failed",
+      };
     }
 
     return res.status(201).json({
@@ -221,7 +228,7 @@ export const deleteAppCredentials = async (req, res) => {
       </div>
     `;
 
-    let emailResult = { emailId: null, status: "queued" };
+    let emailResult = { emailId: null, status: "pending" };
     try {
       emailResult = await sendEmail(
         {
@@ -235,6 +242,13 @@ export const deleteAppCredentials = async (req, res) => {
       );
     } catch (emailErr) {
       console.error("App credentials deletion email notice:", emailErr.message);
+      emailResult = {
+        emailId: null,
+        status:
+          emailErr.response?.data?.code === "EMAIL_DELIVERY_DISABLED"
+            ? "suppressed"
+            : "failed",
+      };
     }
 
     return res.status(200).json({

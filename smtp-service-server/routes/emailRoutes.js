@@ -7,6 +7,7 @@ import EmailTemplate from "../models/EmailTemplate.js";
 import { renderDbTemplate } from "../utils/renderDbTemplate.js";
 import { abuseGuard } from "../security/abuseEngine.js";
 import { writeSystemLog } from "../utils/systemLog.js";
+import { isEmailDeliveryEnabled } from "../utils/emailDeliveryPolicy.js";
 
 const router = express.Router();
 
@@ -37,13 +38,28 @@ router.post("/send", abuseGuard, async (req, res) => {
       req.isSystem = false;
     }
 
-    let { to, subject, text, html, meta, templateId, variables } = req.body;
+    let { to, subject, text, html, meta, templateId, variables, type } = req.body;
 
     const from = req.fromEmail;
     const user = req.fromUserId;
 
     if (!from || !to) {
       return res.status(400).json({ error: "from and to required" });
+    }
+
+    const emailType = req.isSystem
+      ? String(type || "system-other")
+      : "user-api";
+    const deliveryEnabled = await isEmailDeliveryEnabled({
+      isSystem: req.isSystem,
+      type: emailType,
+    });
+    if (!deliveryEnabled) {
+      return res.status(423).json({
+        error: "Email delivery is disabled by an administrator",
+        code: "EMAIL_DELIVERY_DISABLED",
+        type: emailType,
+      });
     }
 
     if (templateId) {
@@ -67,6 +83,7 @@ router.post("/send", abuseGuard, async (req, res) => {
       subject,
       text,
       html,
+      type: emailType,
       appCredential: req.appCredential?._id || null,
       meta: {
         ...(meta || {}),

@@ -16,7 +16,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { SMTP_API_BASE_URL } from "@/lib/api-client";
+import {
+  beginTrackedRequest,
+  SMTP_API_BASE_URL,
+} from "@/lib/api-client";
 import { useTemplateVariablesQuery } from "@/hooks/useTemplateQueries";
 
 const UUID_REGEX =
@@ -85,6 +88,7 @@ const TerminalEmailTester = ({ open = true, onClose }) => {
   const listenForUpdates = async (emailId, usedApiKey) => {
     addLog("Listening for delivery events via SSE...", "info");
     setProgressValue(55);
+    const releaseRequest = beginTrackedRequest();
 
     try {
       const response = await fetch(`${SMTP_API_BASE_URL}/api/email/events/${emailId}`, {
@@ -146,6 +150,15 @@ const TerminalEmailTester = ({ open = true, onClose }) => {
               setIsLoading(false);
               reader.cancel().catch(() => {});
               return;
+            } else if (event.status === "suppressed") {
+              setProgressValue(100);
+              addLog(
+                `Status: SUPPRESSED — ${event.error || "Email delivery is disabled by an administrator"}`,
+                "warning",
+              );
+              setIsLoading(false);
+              reader.cancel().catch(() => {});
+              return;
             }
           } catch {
             // ignore ping or malformed frame
@@ -155,6 +168,7 @@ const TerminalEmailTester = ({ open = true, onClose }) => {
     } catch (error) {
       addLog(`Stream error: ${error.message}`, "error");
     } finally {
+      releaseRequest();
       setIsLoading(false);
     }
   };
@@ -203,16 +217,22 @@ const TerminalEmailTester = ({ open = true, onClose }) => {
               `<div style="font-family: sans-serif; padding: 20px;"><h2>Test Email from SMTPLite</h2><p>API delivery test sent at ${new Date().toLocaleString()}.</p></div>`,
           };
 
-      const response = await fetch(`${SMTP_API_BASE_URL}/api/email/send`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": trimmedKey,
-        },
-        body: JSON.stringify(bodyPayload),
-      });
-
-      const data = await response.json();
+      const releaseRequest = beginTrackedRequest();
+      let response;
+      let data;
+      try {
+        response = await fetch(`${SMTP_API_BASE_URL}/api/email/send`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": trimmedKey,
+          },
+          body: JSON.stringify(bodyPayload),
+        });
+        data = await response.json();
+      } finally {
+        releaseRequest();
+      }
 
       if (!response.ok) {
         addLog(`HTTP ${response.status}: ${data?.error || "Request failed"}`, "error");

@@ -12,6 +12,7 @@ import {
   buildDeliverableMessage,
 } from "../utils/deliverability.js";
 import { writeSystemLog } from "../utils/systemLog.js";
+import { isEmailDeliveryEnabled } from "../utils/emailDeliveryPolicy.js";
 
 const transporterCache = new Map();
 
@@ -68,10 +69,47 @@ function createWorker(env) {
   }
 
   async function processClaimed(claimed) {
-    await Email.updateOne({ _id: claimed._id }, { $push: { events: { status: "sending", at: new Date() } } });
-    emitEmailEvent(claimed._id.toString(), "sending");
-
     try {
+      const deliveryEnabled = await isEmailDeliveryEnabled({
+        isSystem: claimed.isSystem === true,
+        type: claimed.type,
+      });
+      if (!deliveryEnabled) {
+        const reason = "Email delivery disabled by an administrator";
+        const result = await Email.updateOne(
+          { _id: claimed._id, status: "sending", processingBy: WORKER_ID },
+          {
+            $set: { status: "suppressed", lastError: reason, nextAttemptAt: null },
+            $push: { events: { status: "suppressed", at: new Date(), error: reason } },
+            $unset: { processingBy: 1, claimedAt: 1 },
+          },
+        );
+        if (result.modifiedCount !== 1) return;
+
+        emitEmailEvent(claimed._id.toString(), {
+          status: "suppressed",
+          error: reason,
+        });
+        writeSystemLog({
+          level: "warn",
+          category: "email",
+          message: `Email suppressed by delivery policy ${claimed._id}`,
+          service: "smtp-service-server",
+          meta: {
+            emailId: String(claimed._id),
+            type: claimed.type || "system-other",
+            isSystem: Boolean(claimed.isSystem),
+          },
+        }).catch(() => {});
+        return;
+      }
+
+      await Email.updateOne(
+        { _id: claimed._id, status: "sending", processingBy: WORKER_ID },
+        { $push: { events: { status: "sending", at: new Date() } } },
+      );
+      emitEmailEvent(claimed._id.toString(), "sending");
+
       const valid = await validateEmailDomain(claimed.to);
 
       if (!valid) {
