@@ -1,30 +1,55 @@
 import axios from "axios";
-const timeoutMs = Number(process.env.SMTPLITE_TIMEOUT_MS || 180000);
 
-const API_BASE = process.env.SMTPLITE_API_URL || "http://localhost:5000";
-const SEND_URL = /\/api\/email\/send$/.test(API_BASE)
-  ? API_BASE
-  : `${API_BASE}/api/email/send`;
-
-const EVENTS_URL_BASE = `${API_BASE}/api/email/events`.replace(/\/+$/, "");
-
-const API_KEY = process.env.INTERNAL_SERVER_SECRET || "";
-const FROM = process.env.SMTPLITE_RELAY_USER || "no-reply@localhost";
+function getApiBase() {
+  const apiBase = process.env.SMTPLITE_API_URL?.trim().replace(/\/+$/, "");
+  if (!apiBase) {
+    throw new Error("SMTPLITE_API_URL must be set in the user-server .env");
+  }
+  return apiBase;
+}
 
 export async function sendEmail(
-  { to, subject, html, text = "", from = FROM, type, meta, templateId, variables },
+  {
+    to,
+    subject,
+    html,
+    text = "",
+    from,
+    type,
+    meta,
+    templateId,
+    variables,
+  },
   { waitForStatus = false } = {},
 ) {
   if (!to) throw new Error("Recipient 'to' is required");
 
-  const payload = { to, subject, html, text, from, type, meta, templateId, variables };
+  const apiBase = getApiBase();
+  const sendUrl = /\/api\/email\/send$/.test(apiBase)
+    ? apiBase
+    : `${apiBase}/api/email/send`;
+  const eventsUrlBase = `${apiBase}/api/email/events`.replace(/\/+$/, "");
+  const timeoutMs = Number(process.env.SMTPLITE_TIMEOUT_MS || 180000);
+  const internalSecret = process.env.INTERNAL_SERVER_SECRET || "";
 
-  const resp = await axios.post(SEND_URL, payload, {
+  const payload = {
+    to,
+    subject,
+    html,
+    text,
+    from: from ?? process.env.SMTPLITE_RELAY_USER ?? "no-reply@localhost",
+    type,
+    meta,
+    templateId,
+    variables,
+  };
+
+  const resp = await axios.post(sendUrl, payload, {
     headers: {
       "Content-Type": "application/json",
-      ...(API_KEY && { "x-api-key": API_KEY }),
-      ...(process.env.INTERNAL_SERVER_SECRET && {
-        "x-internal-secret": process.env.INTERNAL_SERVER_SECRET,
+      ...(internalSecret && { "x-api-key": internalSecret }),
+      ...(internalSecret && {
+        "x-internal-secret": internalSecret,
       }),
     },
     timeout: 30000,
@@ -35,17 +60,27 @@ export async function sendEmail(
   if (!emailId) return { emailId: null, status: "queued" };
   if (!waitForStatus) return { emailId, status: "queued" };
 
-  const status = await waitEmailStatus(emailId, timeoutMs);
+  const status = await waitEmailStatus(
+    emailId,
+    timeoutMs,
+    eventsUrlBase,
+    internalSecret,
+  );
   return { emailId, status };
 }
 
-async function waitEmailStatus(emailId, timeoutMs) {
+async function waitEmailStatus(
+  emailId,
+  timeoutMs,
+  eventsUrlBase,
+  internalSecret,
+) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const res = await fetch(`${EVENTS_URL_BASE}/${emailId}`, {
-      headers: process.env.INTERNAL_SERVER_SECRET ? { "x-internal-secret": process.env.INTERNAL_SERVER_SECRET } : {},
+    const res = await fetch(`${eventsUrlBase}/${emailId}`, {
+      headers: internalSecret ? { "x-internal-secret": internalSecret } : {},
       signal: controller.signal,
     });
 
