@@ -1,16 +1,21 @@
 import ApiKey from "../models/ApiKey.js";
 import AppCredential from "../models/AppCredential.js";
+import { recordAuthFailure } from "../security/abuseEngine.js";
 
 export const apiKeyAuth = async (req, res, next) => {
   try {
     const apiKey = req.headers["x-api-key"] || req.query?.apiKey;
-    if (!apiKey) return res.status(401).json({ error: "API key missing" });
+    if (!apiKey) {
+      await recordAuthFailure(req);
+      return res.status(401).json({ error: "API key missing" });
+    }
 
     const key = await ApiKey.findOne({ key: apiKey, active: true })
       .populate("user")
       .populate("appCredential");
 
     if (!key || !key.user) {
+      await recordAuthFailure(req);
       return res.status(403).json({ error: "Invalid or inactive API key" });
     }
 
