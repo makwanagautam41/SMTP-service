@@ -3,41 +3,68 @@ import express from "express";
 import { createRequire } from "module";
 import cors from "cors";
 import mongoose from "mongoose";
+import os from "os";
 import { connectDB } from "./config/db.js";
 import emailRoutes from "./routes/emailRoutes.js";
 import { getWorker } from "./workers/worker.js";
 import "./models/User.js";
 import AppCredential from "./models/AppCredential.js";
+import Email from "./models/Email.js";
 import { info } from "./utils/logger.js";
 import cookieParser from "cookie-parser";
 import emailEventsRoutes from "./routes/emailEventsRoutes.js";
-import { emailSendLimiter, emailStatusLimiter, generalApiLimiter } from "./middleware/rateLimiter.js";
+import {
+  securityHeaders,
+  requestId,
+  blockBannedClients,
+  inspectUserAgent,
+  apiIpLimiter,
+  apiUaLimiter,
+  apiKeyLimiter,
+  botLimiter,
+  statusLimiter,
+} from "./middleware/security.js";
+import { requestLogger } from "./middleware/requestLogger.js";
+import { redisPing, redisStatus } from "./utils/redis.js";
+import { writeSystemLog } from "./utils/systemLog.js";
+import { internalSecretAuth } from "./middleware/internalSecretAuth.js";
 
 dotenv.config({ quiet: true });
 
 const require = createRequire(import.meta.url);
 const APP_VERSION = require("./package.json").version;
 
-// Health details are only exposed when the server explicitly runs on a VPS.
 const VPS_ENABLED =
   String(process.env.VPS ?? "").trim().toLowerCase() === "true";
 
 const app = express();
 
+app.disable("x-powered-by");
 app.set("trust proxy", 1);
 
-// Allow all origins for CORS
 app.use(
   cors({
-    origin: "*", // allow all domains
+    origin: "*",
     methods: ["GET", "POST", "OPTIONS", "PUT", "DELETE", "PATCH"],
-    allowedHeaders: ["Content-Type", "x-api-key", "Authorization", "Cache-Control"],
+    allowedHeaders: [
+      "Content-Type",
+      "x-api-key",
+      "Authorization",
+      "Cache-Control",
+      "x-internal-secret",
+      "x-request-id",
+    ],
     optionsSuccessStatus: 204,
-  })
+  }),
 );
 
-app.use(express.json());
+app.use(securityHeaders);
+app.use(requestId);
+app.use(express.json({ limit: "512kb" }));
 app.use(cookieParser());
+app.use(requestLogger);
+app.use(blockBannedClients);
+app.use(inspectUserAgent);
 
 const PORT = process.env.PORT || 5000;
 const API_PREFIX = process.env.API_PREFIX || "/api";
@@ -68,15 +95,45 @@ app.get("/", (_req, res) => {
   res.json({ ok: true, service: "smtplite-service-server" });
 });
 
-app.get("/health", (_req, res) => {
+app.get("/health", async (req, res) => {
   res.set("Cache-Control", "no-store");
 
-  // Do not expose health details unless VPS=true is set in the environment.
   if (!VPS_ENABLED) {
     return res.status(404).json({ error: "Not found" });
   }
 
+  const detailed =
+    internalSecretAuth(req) ||
+    String(process.env.HEALTH_PUBLIC_DETAILS || "").toLowerCase() === "true";
+
   const dbConnected = mongoose.connection.readyState === 1;
+
+  if (!detailed) {
+    return res.status(dbConnected ? 200 : 503).json({
+      ok: dbConnected,
+      service: "smtplite-service-server",
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  let dbLatencyMs = null;
+  if (dbConnected) {
+    const started = Date.now();
+    await mongoose.connection.db.admin().ping().catch(() => {});
+    dbLatencyMs = Date.now() - started;
+  }
+
+  const [queued, sending, sent, failed] = dbConnected
+    ? await Promise.all([
+        Email.countDocuments({ status: "pending" }),
+        Email.countDocuments({ status: "sending" }),
+        Email.countDocuments({ status: "sent" }),
+        Email.countDocuments({ status: "failed" }),
+      ])
+    : [0, 0, 0, 0];
+
+  const redis = await redisPing().catch(() => ({ ok: false }));
+  const mem = process.memoryUsage();
 
   return res.status(dbConnected ? 200 : 503).json({
     ok: dbConnected,
@@ -85,6 +142,21 @@ app.get("/health", (_req, res) => {
     environment: process.env.NODE_ENV || "development",
     uptimeSeconds: Math.floor(process.uptime()),
     database: dbConnected ? "connected" : "disconnected",
+    databaseLatencyMs: dbLatencyMs,
+    redis,
+    redisStatus: redisStatus(),
+    queue: { pending: queued, sending, sent, failed },
+    worker: { id: globalThis.__emailWorker?.id || null, active: Boolean(globalThis.__emailWorker) },
+    process: {
+      pid: process.pid,
+      rss: mem.rss,
+      heapUsed: mem.heapUsed,
+      heapTotal: mem.heapTotal,
+      loadAverage: os.loadavg(),
+      freeMemory: os.freemem(),
+      totalMemory: os.totalmem(),
+      cpuCount: os.cpus().length,
+    },
     timestamp: new Date().toISOString(),
   });
 });
@@ -96,19 +168,38 @@ app.use(API_PREFIX, async (req, res, next) => {
     return next();
   } catch (err) {
     info(`Database init error: ${err.message}`);
+    writeSystemLog({
+      level: "error",
+      category: "error",
+      message: `Database init error: ${err.message}`,
+      stack: err.stack || "",
+    }).catch(() => {});
     return res.status(503).json({ success: false, error: "Service temporarily unavailable" });
   }
 });
 
-// Apply rate limiting
-app.use(`${API_PREFIX}/email`, generalApiLimiter);
-app.use(`${API_PREFIX}/email/send`, emailSendLimiter);
-app.use(`${API_PREFIX}/email/status`, emailStatusLimiter);
-app.use(`${API_PREFIX}/email/events`, emailStatusLimiter);
+app.use(`${API_PREFIX}/email`, apiIpLimiter);
+app.use(`${API_PREFIX}/email`, apiUaLimiter);
+app.use(`${API_PREFIX}/email`, apiKeyLimiter);
+app.use(`${API_PREFIX}/email`, botLimiter);
+app.use(`${API_PREFIX}/email/status`, statusLimiter);
+app.use(`${API_PREFIX}/email/events`, statusLimiter);
 
-// API routes
 app.use(`${API_PREFIX}/email`, emailRoutes);
 app.use(`${API_PREFIX}/email`, emailEventsRoutes);
+
+app.use((err, req, res, _next) => {
+  writeSystemLog({
+    level: "error",
+    category: "error",
+    message: err?.message || "Unhandled server error",
+    stack: err?.stack || "",
+    path: req.originalUrl,
+    method: req.method,
+    requestId: req.requestId || "",
+  }).catch(() => {});
+  res.status(err?.status || 500).json({ error: "Internal server error" });
+});
 
 if (!process.env.VERCEL) {
   ensureInitialized()
@@ -119,6 +210,11 @@ if (!process.env.VERCEL) {
 
       app.listen(PORT, () => {
         info(`Email API server listening on port ${PORT}`);
+        writeSystemLog({
+          level: "info",
+          category: "system",
+          message: `Email API server listening on port ${PORT}`,
+        }).catch(() => {});
       });
     })
     .catch((err) => {
@@ -126,5 +222,23 @@ if (!process.env.VERCEL) {
       process.exit(1);
     });
 }
+
+process.on("unhandledRejection", (reason) => {
+  writeSystemLog({
+    level: "error",
+    category: "error",
+    message: `Unhandled rejection: ${reason?.message || reason}`,
+    stack: reason?.stack || "",
+  }).catch(() => {});
+});
+
+process.on("uncaughtException", (err) => {
+  writeSystemLog({
+    level: "critical",
+    category: "error",
+    message: err.message,
+    stack: err.stack || "",
+  }).catch(() => {});
+});
 
 export default app;
