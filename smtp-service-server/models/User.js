@@ -29,6 +29,15 @@ const userSchema = new mongoose.Schema(
       default: null,
       select: false,
     },
+    role: {
+      type: String,
+      enum: ["user", "employee", "admin", "administrative"],
+      default: "user",
+    },
+    adminAccess: {
+      type: Boolean,
+      default: false,
+    },
   },
   { timestamps: true }
 );

@@ -5,8 +5,13 @@ import Email from "../models/Email.js";
 import ApiKey from "../models/ApiKey.js";
 import AppCredential from "../models/AppCredential.js";
 import { decrypt } from "../utils/encryption.util.js";
-import { error } from "../utils/logger.js";
+import { error, info } from "../utils/logger.js";
 import { emitEmailEvent } from "../routes/emailEventsRoutes.js";
+import {
+  analyzeDeliverability,
+  buildDeliverableMessage,
+} from "../utils/deliverability.js";
+import { writeSystemLog } from "../utils/systemLog.js";
 
 const transporterCache = new Map();
 
@@ -41,13 +46,20 @@ function createWorker(env) {
 
   async function claimNext() {
     const now = new Date();
+    const maxRetries = Number(env.MAX_RETRIES || 3);
     // Recover messages left in the sending state by a crashed worker.
     await Email.updateMany(
       { status: "sending", claimedAt: { $lt: new Date(Date.now() - 10 * 60 * 1000) } },
       { $set: { status: "pending", nextAttemptAt: now }, $unset: { processingBy: 1, claimedAt: 1 } },
     );
     const claimed = await Email.findOneAndUpdate(
-      { status: "pending", nextAttemptAt: { $lte: now } },
+      {
+        nextAttemptAt: { $lte: now },
+        $or: [
+          { status: "pending" },
+          { status: "failed", attempts: { $lt: maxRetries }, nextAttemptAt: { $ne: null } },
+        ],
+      },
       { $set: { status: "sending", claimedAt: now, processingBy: WORKER_ID } },
       { sort: { createdAt: 1 }, new: true },
     );
@@ -104,12 +116,12 @@ function createWorker(env) {
           throw new Error("System SMTP relay credentials (SMTP_RELAY_USER / SMTP_RELAY_PASS) are not configured");
         }
         cfg = {
-          host: "smtp.gmail.com",
-          port: 587,
-          secure: false,
+          host: env.SMTP_RELAY_HOST || "smtp.gmail.com",
+          port: Number(env.SMTP_RELAY_PORT || 587),
+          secure: String(env.SMTP_RELAY_SECURE || "false") === "true",
           requireTLS: true,
           auth: { user: env.SMTP_RELAY_USER, pass: env.SMTP_RELAY_PASS },
-          tls: { rejectUnauthorized: false },
+          tls: { rejectUnauthorized: true, minVersion: "TLSv1.2" },
           pool: true,
           maxConnections: 5,
           maxMessages: 100,
@@ -157,12 +169,12 @@ function createWorker(env) {
         }
 
         cfg = {
-          host: "smtp.gmail.com",
-          port: 587,
-          secure: false,
+          host: env.SMTP_RELAY_HOST || "smtp.gmail.com",
+          port: Number(env.SMTP_RELAY_PORT || 587),
+          secure: String(env.SMTP_RELAY_SECURE || "false") === "true",
           requireTLS: true,
           auth: { user: cred.appUserEmail, pass },
-          tls: { rejectUnauthorized: false },
+          tls: { rejectUnauthorized: true, minVersion: "TLSv1.2" },
           pool: true,
           maxConnections: 5,
           maxMessages: 100,
@@ -171,19 +183,52 @@ function createWorker(env) {
         sender = cred.appUserEmail;
         const versionTs = cred.updatedAt ? new Date(cred.updatedAt).getTime() : 0;
         cacheKey = `user_${cred._id}_${cred.appUserEmail}_${versionTs}`;
+        claimed._displayName = cred.appName;
       }
 
       const transporter = getTransporter(cfg, cacheKey);
-
-      await transporter.sendMail({
-        from: claimed.from || sender,
+      const isBulk = claimed.meta?.bulk === true || claimed.meta?.marketing === true;
+      const deliverability = analyzeDeliverability({
         to: claimed.to,
         subject: claimed.subject,
-        text: claimed.text,
         html: claimed.html,
+        text: claimed.text,
+      });
+      const message = buildDeliverableMessage({
+        authenticatedEmail: sender,
+        displayName: claimed._displayName || (isSystemEmail ? "SMTPLite" : ""),
+        requestedFrom: claimed.from,
+        to: claimed.to,
+        subject: claimed.subject,
+        html: claimed.html,
+        text: claimed.text,
+        replyTo: claimed.from || sender,
+        unsubscribeMailto: isBulk ? sender : undefined,
+        bulk: isBulk,
+        transactional: !isBulk,
+        contentLanguage: claimed.meta?.contentLanguage || "en",
+      });
+
+      await transporter.sendMail({
+        ...message,
         // Keep a slow provider from occupying a worker forever.
         timeout: Number(env.SMTP_SEND_TIMEOUT_MS || 45000),
       });
+
+      if (deliverability.warnings.length) {
+        writeSystemLog({
+          level: deliverability.level === "high" ? "warn" : "info",
+          category: "deliverability",
+          message: `Deliverability score ${deliverability.score} for ${claimed._id}`,
+          service: "smtp-service-server",
+          meta: {
+            emailId: String(claimed._id),
+            score: deliverability.score,
+            level: deliverability.level,
+            warnings: deliverability.warnings,
+          },
+        }).catch(() => {});
+      }
 
       const r = await Email.updateOne(
         { _id: claimed._id, status: "sending", processingBy: WORKER_ID },
@@ -208,6 +253,19 @@ function createWorker(env) {
       }
 
       emitEmailEvent(claimed._id.toString(), "sent");
+      writeSystemLog({
+        level: "info",
+        category: "email",
+        message: `Email sent ${claimed._id}`,
+        service: "smtp-service-server",
+        meta: {
+          emailId: String(claimed._id),
+          from: sender,
+          to: claimed.to,
+          user: claimed.user ? String(claimed.user) : null,
+          isSystem: Boolean(claimed.isSystem),
+        },
+      }).catch(() => {});
     } catch (e) {
       const msg = e?.message || "Unknown email send error";
       const delay = Math.min(
@@ -251,6 +309,18 @@ function createWorker(env) {
       });
 
       error(`Worker ${WORKER_ID}: fail ${claimed._id} → ${msg}`);
+      writeSystemLog({
+        level: "error",
+        category: "email",
+        message: `Email failed ${claimed._id}: ${msg}`,
+        service: "smtp-service-server",
+        meta: {
+          emailId: String(claimed._id),
+          to: claimed.to,
+          user: claimed.user ? String(claimed.user) : null,
+          attempts: (claimed.attempts || 0) + 1,
+        },
+      }).catch(() => {});
     }
   }
 
