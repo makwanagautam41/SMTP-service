@@ -33,6 +33,8 @@ const emailSchema = new mongoose.Schema({
 emailSchema.index({ status: 1, nextAttemptAt: 1 }); // for efficient polling
 emailSchema.index({ user: 1, createdAt: -1 });
 emailSchema.index({ user: 1, status: 1, createdAt: -1 });
+emailSchema.index({ from: 1, createdAt: -1 });
+emailSchema.index({ isSystem: 1, createdAt: -1 });
 
 emailSchema.pre("save", function (next) {
   this.updatedAt = Date.now();
