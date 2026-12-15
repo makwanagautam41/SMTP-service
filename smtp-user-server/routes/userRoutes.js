@@ -33,7 +33,7 @@ import {
   resetPassword,
 } from "../controllers/userController.js";
 import { protect } from "../middleware/auth.js";
-import { otpLimiter } from "../middleware/rateLimiter.js";
+import { otpLimiter } from "../middleware/security.js";
 
 const router = express.Router();
 

@@ -5,6 +5,9 @@ import jwt from "jsonwebtoken";
 import { sendEmail } from "../utils/email.util.js";
 import { mergeDashboardPreferences } from "../utils/dashboardWidgets.js";
 import { serverCache, sendWithEtag } from "../utils/cache.js";
+import { writeSystemLog } from "../utils/systemLog.js";
+import { escapeHtml } from "../utils/escapeHtml.js";
+import { recordLoginFailure } from "../middleware/security.js";
 
 export * from "./credentialController.js";
 export * from "./apiKeyController.js";
@@ -15,6 +18,22 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const OTP_TTL_MS = 10 * 60 * 1000;
 const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
+
+function validateStrongPassword(password) {
+  if (typeof password !== "string" || password.length < 8) {
+    return "Password must be at least 8 characters long";
+  }
+  if (password.length > 128) {
+    return "Password cannot exceed 128 characters";
+  }
+  if (!/[a-z]/.test(password) || !/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
+    return "Password must include uppercase, lowercase, and numeric characters";
+  }
+  if (!/[^A-Za-z0-9]/.test(password)) {
+    return "Password must include at least one special character";
+  }
+  return null;
+}
 
 const formatUserResponse = (userDoc) => {
   if (!userDoc) return null;
@@ -33,19 +52,18 @@ const formatUserResponse = (userDoc) => {
 };
 
 const getCookieOptions = (req) => {
-  const isCrossSiteHttps =
-    process.env.NODE_ENV === "production" ||
+  const isHttps =
+    Boolean(req?.secure) ||
     Boolean(process.env.VERCEL) ||
-    req?.secure ||
     req?.headers?.["x-forwarded-proto"] === "https";
   return {
     httpOnly: true,
-    secure: isCrossSiteHttps,
-    sameSite: isCrossSiteHttps ? "none" : "lax",
+    secure: isHttps,
+    sameSite: isHttps ? "none" : "lax",
   };
 };
 
-// Helper: Send token in cookie
+// Helper: Send token in cookie and response (bearer fallback for the VPS API)
 const sendTokenResponse = (user, res, req) => {
   try {
     if (!process.env.JWT_SECRET) {
@@ -63,7 +81,7 @@ const sendTokenResponse = (user, res, req) => {
 
     return res
       .status(200)
-      .json({ success: true, user: formatUserResponse(user) });
+      .json({ success: true, token, user: formatUserResponse(user) });
   } catch (err) {
     console.error("JWT Token Error:", err);
     return res.status(500).json({
@@ -84,12 +102,21 @@ export const registerUser = async (req, res) => {
       return res.status(400).json({ message: "All fields are required" });
     }
 
+    if (!EMAIL_PATTERN.test(email)) {
+      return res.status(400).json({ message: "Please provide a valid email address" });
+    }
+
+    const passwordError = validateStrongPassword(password);
+    if (passwordError) {
+      return res.status(400).json({ message: passwordError });
+    }
+
     const existing = await User.findOne({ email }).catch(() => null);
     if (existing) {
       return res.status(400).json({ message: "Email already registered" });
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const hashedPassword = await bcrypt.hash(password, 12);
 
     const rawToken = crypto.randomBytes(32).toString("hex");
     const hashedToken = crypto
@@ -208,12 +235,35 @@ export const loginUser = async (req, res) => {
     const user = await User.findOne({ email })
       .select("+password")
       .catch(() => null);
-    if (!user) return res.status(400).json({ message: "Invalid credentials" });
+    if (!user) {
+      await recordLoginFailure(req).catch(() => {});
+      writeSystemLog({
+        level: "warn",
+        category: "auth",
+        message: "Login failed: unknown email",
+        userEmail: email,
+        ip: req.ip,
+        userAgent: req.headers["user-agent"] || "",
+        requestId: req.requestId,
+      }).catch(() => {});
+      return res.status(400).json({ message: "Invalid credentials" });
+    }
 
     const isMatch = await bcrypt
       .compare(password, user.password)
       .catch(() => false);
     if (!isMatch) {
+      await recordLoginFailure(req).catch(() => {});
+      writeSystemLog({
+        level: "warn",
+        category: "auth",
+        message: "Login failed: invalid password",
+        userId: String(user._id),
+        userEmail: email,
+        ip: req.ip,
+        userAgent: req.headers["user-agent"] || "",
+        requestId: req.requestId,
+      }).catch(() => {});
       return res.status(400).json({ message: "Invalid credentials" });
     }
 
@@ -222,6 +272,21 @@ export const loginUser = async (req, res) => {
         .status(403)
         .json({ message: "Please verify your email first" });
     }
+
+    user.lastLoginAt = new Date();
+    user.lastLoginIp = req.ip;
+    await user.save({ validateBeforeSave: false });
+
+    writeSystemLog({
+      level: "info",
+      category: "auth",
+      message: "Login succeeded",
+      userId: String(user._id),
+      userEmail: email,
+      ip: req.ip,
+      userAgent: req.headers["user-agent"] || "",
+      requestId: req.requestId,
+    }).catch(() => {});
 
     return sendTokenResponse(user, res, req);
   } catch (err) {
@@ -466,7 +531,7 @@ export const verifyEmailChangeOtp = async (req, res) => {
         {
           to: oldEmail,
           subject: "Your SMTPLite email address was changed",
-          html: `<p>Hello ${user.name},</p><p>Your SMTPLite account email was updated from <strong>${oldEmail}</strong> to <strong>${user.email}</strong>.</p>`,
+          html: `<p>Hello ${escapeHtml(user.name)},</p><p>Your SMTPLite account email was updated from <strong>${escapeHtml(oldEmail)}</strong> to <strong>${escapeHtml(user.email)}</strong>.</p>`,
           type: "email-changed-notice",
           from: process.env.SMTPLITE_RELAY_USER || undefined,
         },
@@ -490,6 +555,7 @@ export const verifyEmailChangeOtp = async (req, res) => {
 // LOGOUT USER
 export const logoutUser = (req, res) => {
   res.clearCookie("token", getCookieOptions(req));
+  res.clearCookie("console_token", { ...getCookieOptions(req), path: "/" });
 
   return res.status(200).json({ message: "Logged out successfully" });
 };
@@ -605,10 +671,9 @@ export const resetPassword = async (req, res) => {
     const { password } = req.body;
 
     if (!token) return res.status(400).json({ message: "Token is required" });
-    if (!password || password.length < 6) {
-      return res
-        .status(400)
-        .json({ message: "Password must be at least 6 characters" });
+    const passwordError = validateStrongPassword(password);
+    if (passwordError) {
+      return res.status(400).json({ message: passwordError });
     }
 
     const hashedToken = crypto.createHash("sha256").update(token).digest("hex");
@@ -622,7 +687,7 @@ export const resetPassword = async (req, res) => {
       return res.status(400).json({ message: "Invalid or expired token" });
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const hashedPassword = await bcrypt.hash(password, 12);
     user.password = hashedPassword;
     user.resetPasswordToken = null;
     user.resetPasswordExpires = null;
