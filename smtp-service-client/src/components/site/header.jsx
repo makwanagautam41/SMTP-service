@@ -8,8 +8,10 @@ import {
   IconLogout,
   IconMail,
   IconMenu2,
+  IconMessage,
   IconMoon,
   IconSearch,
+  IconShieldCheck,
   IconSun,
   IconUser,
 } from "@tabler/icons-react";
@@ -33,12 +35,14 @@ const PUBLIC_NAV_LINKS = [
   { name: "Docs", href: "/docs" },
   { name: "Templates", href: "/email-template", prefetch: "templates" },
   { name: "SMTPLite", href: "/smtplite" },
+  { name: "Contact", href: "/contact" },
 ];
 
 const AUTH_NAV_LINKS = [
   { name: "Dashboard", href: "/dashboard", prefetch: "dashboard" },
   { name: "API Keys", href: "/apikeys" },
   { name: "App Credentials", href: "/app-credentials" },
+  { name: "Support", href: "/support", icon: IconMessage },
 ];
 
 export default function SiteHeader() {
@@ -72,7 +76,14 @@ export default function SiteHeader() {
   };
 
   const navItems = user
-    ? [...PUBLIC_NAV_LINKS, ...AUTH_NAV_LINKS]
+    ? [
+        ...PUBLIC_NAV_LINKS,
+        ...AUTH_NAV_LINKS,
+        ...(user.adminAccess &&
+        ["employee", "admin", "administrative"].includes(user.role)
+          ? [{ name: "Console", href: "/console" }]
+          : []),
+      ]
     : PUBLIC_NAV_LINKS;
 
   return (
@@ -208,7 +219,12 @@ export default function SiteHeader() {
                           { name: "Dashboard", href: "/dashboard", prefetch: "dashboard" },
                           { name: "API Keys", href: "/apikeys", icon: IconKey },
                           { name: "App Credentials", href: "/app-credentials", icon: IconLock },
+                          { name: "Support", href: "/support", icon: IconMessage },
                           { name: "Profile", href: "/profile", icon: IconUser },
+                          ...(user.adminAccess &&
+                          ["employee", "admin", "administrative"].includes(user.role)
+                            ? [{ name: "Console", href: "/console", icon: IconShieldCheck }]
+                            : []),
                         ]
                       : []),
                   ].map((link) => (

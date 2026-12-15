@@ -18,10 +18,26 @@ import Documentations from "./pages/Documentations";
 import Smtplite from "./pages/Smtplite";
 import ForgotPassword from "./pages/ForgotPassword";
 import ResetPassword from "./pages/ResetPassword";
+import Contact from "./pages/Contact";
+import Support from "./pages/Support";
+import ConsoleLogin from "./pages/console/ConsoleLogin";
+import ConsoleLayout from "./pages/console/ConsoleLayout";
+import ConsoleOverview from "./pages/console/ConsoleOverview";
+import ConsoleUsers from "./pages/console/ConsoleUsers";
+import ConsoleUserDetail from "./pages/console/ConsoleUserDetail";
+import ConsoleLogs from "./pages/console/ConsoleLogs";
+import ConsoleEmails from "./pages/console/ConsoleEmails";
+import ConsoleSupport from "./pages/console/ConsoleSupport";
+import ConsoleSupportDetail from "./pages/console/ConsoleSupportDetail";
+import ConsoleIncidents from "./pages/console/ConsoleIncidents";
+import ConsoleHealth from "./pages/console/ConsoleHealth";
 import { Toaster } from "@/components/ui/sonner";
 import SiteHeader from "@/components/site/header";
 import SiteFooter from "@/components/site/footer";
-import { registerUnauthorizedHandler } from "@/lib/api-client";
+import {
+  registerConsoleUnauthorizedHandler,
+  registerUnauthorizedHandler,
+} from "@/lib/api-client";
 import { queryKeys } from "@/lib/query-keys";
 import { useSessionQuery } from "@/hooks/useAuthQueries";
 import { useAuthStore } from "@/stores/useAuthStore";
@@ -65,6 +81,16 @@ const App = () => {
         });
       }
     });
+
+    registerConsoleUnauthorizedHandler(() => {
+      if (
+        location.pathname.startsWith("/console") &&
+        !location.pathname.startsWith("/console/login")
+      ) {
+        toast.error("Console session expired. Sign in again.");
+        navigate("/console/login", { replace: true });
+      }
+    });
   }, [clearUser, qc, navigate, location.pathname, location.search]);
 
   return (
@@ -83,6 +109,20 @@ const App = () => {
           <Route path="/email-template" element={<EmailTemplate />} />
           <Route path="/docs" element={<Documentations />} />
           <Route path="/smtplite" element={<Smtplite />} />
+          <Route path="/contact" element={<Contact />} />
+          <Route path="/console/login" element={<ConsoleLogin />} />
+
+          <Route path="/console" element={<ConsoleLayout />}>
+            <Route index element={<ConsoleOverview />} />
+            <Route path="users" element={<ConsoleUsers />} />
+            <Route path="users/:id" element={<ConsoleUserDetail />} />
+            <Route path="logs" element={<ConsoleLogs />} />
+            <Route path="emails" element={<ConsoleEmails />} />
+            <Route path="support" element={<ConsoleSupport />} />
+            <Route path="support/:id" element={<ConsoleSupportDetail />} />
+            <Route path="incidents" element={<ConsoleIncidents />} />
+            <Route path="health" element={<ConsoleHealth />} />
+          </Route>
 
           <Route element={<ProtectedRoute />}>
             <Route path="/dashboard" element={<Dashboard />} />
@@ -90,6 +130,7 @@ const App = () => {
             <Route path="/profile" element={<Profile />} />
             <Route path="/app-credentials" element={<AppCredentials />} />
             <Route path="/create-template" element={<EmailTemplateBuilder />} />
+            <Route path="/support" element={<Support />} />
           </Route>
 
           <Route path="*" element={<NotFound />} />

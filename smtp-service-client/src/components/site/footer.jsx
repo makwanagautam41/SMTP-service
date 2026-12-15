@@ -15,6 +15,8 @@ const FOOTER_LINKS = {
     { name: "App Credentials", href: "/app-credentials" },
   ],
   Contact: [
+    { name: "Contact support", href: "/contact" },
+    { name: "My tickets", href: "/support" },
     { name: "smtplitee@gmail.com", href: "mailto:smtplitee@gmail.com", external: true },
     { name: "Developer Portfolio", href: "https://gautammakwana.vercel.app", external: true },
   ],
