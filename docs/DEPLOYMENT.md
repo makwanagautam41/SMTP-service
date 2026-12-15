@@ -47,6 +47,9 @@ sudo ufw status
 The user-server compose owns the Redis container. The email-server compose owns
 the nginx gateway and joins the same named network `smtplite`. Redis stays
 private and is addressed as `redis://redis:6379`.
+For hosted Redis providers, enable TLS at the provider and use its `rediss://`
+endpoint. Do not send credentials over plaintext Redis connections on public
+networks or disable TLS certificate verification.
 
 ## First-time setup
 
