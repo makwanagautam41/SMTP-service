@@ -14,6 +14,7 @@ import Incident from "../models/Incident.js";
 import { redisDel, redisGet, redisPing, redisSet, redisStatus } from "../utils/redis.js";
 import { sendEmail } from "../utils/email.util.js";
 import { writeSystemLog } from "../utils/systemLog.js";
+import { bumpSupportTicketCacheVersion } from "../utils/supportTicketCache.js";
 import { escapeHtml } from "../utils/escapeHtml.js";
 import { notifyAdministrators } from "../utils/notifications.js";
 import {
@@ -976,6 +977,7 @@ export const updateConsoleTicket = async (req, res) => {
       if (req.body.resolution) ticket.resolution = String(req.body.resolution).slice(0, 4000);
     }
     await ticket.save();
+    await bumpSupportTicketCacheVersion();
 
     await writeSystemLog({
       level: "info",
@@ -1009,6 +1011,7 @@ export const addConsoleTicketNote = async (req, res) => {
       ticket.status = "in_progress";
     }
     await ticket.save();
+    await bumpSupportTicketCacheVersion();
     return res.json({ success: true, ticket });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
@@ -1037,6 +1040,7 @@ export const resolveConsoleTicket = async (req, res) => {
       createdAt: new Date(),
     });
     await ticket.save();
+    await bumpSupportTicketCacheVersion();
 
     sendEmail(
       {

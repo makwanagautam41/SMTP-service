@@ -4,6 +4,7 @@ import {
   IconActivity,
   IconAlertTriangle,
   IconClock,
+  IconDatabase,
   IconLayoutDashboard,
   IconLogout,
   IconMail,
@@ -32,6 +33,7 @@ const NAV = [
   { to: "/console/emails", label: "Email logs", icon: IconMail },
   { to: "/console/support", label: "Support", icon: IconMessages },
   { to: "/console/incidents", label: "Incidents", icon: IconAlertTriangle },
+  { to: "/console/redis", label: "Redis", icon: IconDatabase, minRole: "admin" },
   { to: "/console/logs", label: "System logs", icon: IconTerminal2 },
   { to: "/console/health", label: "Health", icon: IconActivity },
 ];

@@ -1,36 +1,10 @@
-import React, { useEffect } from "react";
+import React, { lazy, Suspense, useEffect } from "react";
 import { Routes, Route, useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import VerifyAccount from "./pages/VerifyAccount";
-import Login from "./pages/Login";
-import Register from "./pages/Register";
-import Dashboard from "./pages/Dashboard";
-import Index from "./pages/Index";
-import NotFound from "./pages/NotFound";
-import Profile from "./pages/Profile";
+import { Skeleton } from "@/components/ui/skeleton";
 import ProtectedRoute from "./pages/ProtectedRoute";
-import ApiKeys from "./pages/ApiKeys";
-import AppCredentials from "./pages/AppCredentials";
-import EmailTemplateBuilder from "./pages/EmailTemplateBuilder";
-import EmailTemplate from "./pages/EmailTemplate";
-import Documentations from "./pages/Documentations";
-import Smtplite from "./pages/Smtplite";
-import ForgotPassword from "./pages/ForgotPassword";
-import ResetPassword from "./pages/ResetPassword";
-import Contact from "./pages/Contact";
-import Support from "./pages/Support";
-import ConsoleLogin from "./pages/console/ConsoleLogin";
 import ConsoleLayout from "./pages/console/ConsoleLayout";
-import ConsoleOverview from "./pages/console/ConsoleOverview";
-import ConsoleUsers from "./pages/console/ConsoleUsers";
-import ConsoleUserDetail from "./pages/console/ConsoleUserDetail";
-import ConsoleLogs from "./pages/console/ConsoleLogs";
-import ConsoleEmails from "./pages/console/ConsoleEmails";
-import ConsoleSupport from "./pages/console/ConsoleSupport";
-import ConsoleSupportDetail from "./pages/console/ConsoleSupportDetail";
-import ConsoleIncidents from "./pages/console/ConsoleIncidents";
-import ConsoleHealth from "./pages/console/ConsoleHealth";
 import { Toaster } from "@/components/ui/sonner";
 import SiteHeader from "@/components/site/header";
 import SiteFooter from "@/components/site/footer";
@@ -42,6 +16,35 @@ import { queryKeys } from "@/lib/query-keys";
 import { useSessionQuery } from "@/hooks/useAuthQueries";
 import { useAuthStore } from "@/stores/useAuthStore";
 import { useUIStore, applyThemeToDom } from "@/stores/useUIStore";
+
+const VerifyAccount = lazy(() => import("./pages/VerifyAccount"));
+const Login = lazy(() => import("./pages/Login"));
+const Register = lazy(() => import("./pages/Register"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const Index = lazy(() => import("./pages/Index"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+const Profile = lazy(() => import("./pages/Profile"));
+const ApiKeys = lazy(() => import("./pages/ApiKeys"));
+const AppCredentials = lazy(() => import("./pages/AppCredentials"));
+const EmailTemplateBuilder = lazy(() => import("./pages/EmailTemplateBuilder"));
+const EmailTemplate = lazy(() => import("./pages/EmailTemplate"));
+const Documentations = lazy(() => import("./pages/Documentations"));
+const Smtplite = lazy(() => import("./pages/Smtplite"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const Contact = lazy(() => import("./pages/Contact"));
+const Support = lazy(() => import("./pages/Support"));
+const ConsoleLogin = lazy(() => import("./pages/console/ConsoleLogin"));
+const ConsoleOverview = lazy(() => import("./pages/console/ConsoleOverview"));
+const ConsoleUsers = lazy(() => import("./pages/console/ConsoleUsers"));
+const ConsoleUserDetail = lazy(() => import("./pages/console/ConsoleUserDetail"));
+const ConsoleLogs = lazy(() => import("./pages/console/ConsoleLogs"));
+const ConsoleEmails = lazy(() => import("./pages/console/ConsoleEmails"));
+const ConsoleSupport = lazy(() => import("./pages/console/ConsoleSupport"));
+const ConsoleSupportDetail = lazy(() => import("./pages/console/ConsoleSupportDetail"));
+const ConsoleIncidents = lazy(() => import("./pages/console/ConsoleIncidents"));
+const ConsoleHealth = lazy(() => import("./pages/console/ConsoleHealth"));
+const ConsoleRedis = lazy(() => import("./pages/console/ConsoleRedis"));
 
 const App = () => {
   const navigate = useNavigate();
@@ -99,42 +102,56 @@ const App = () => {
       <Toaster position="top-right" />
 
       <main className="flex-1">
-        <Routes>
-          <Route path="/" element={<Index />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
-          <Route path="/verify/:token" element={<VerifyAccount />} />
-          <Route path="/forgot-password" element={<ForgotPassword />} />
-          <Route path="/reset-password/:token" element={<ResetPassword />} />
-          <Route path="/email-template" element={<EmailTemplate />} />
-          <Route path="/docs" element={<Documentations />} />
-          <Route path="/smtplite" element={<Smtplite />} />
-          <Route path="/contact" element={<Contact />} />
-          <Route path="/console/login" element={<ConsoleLogin />} />
+        <Suspense
+          fallback={
+            <div
+              className="mx-auto w-full max-w-7xl space-y-4 px-4 py-10 sm:px-6 lg:px-8"
+              role="status"
+            >
+              <Skeleton className="h-8 w-64" />
+              <Skeleton className="h-64 w-full" />
+              <span className="sr-only">Loading page</span>
+            </div>
+          }
+        >
+          <Routes>
+            <Route path="/" element={<Index />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/verify/:token" element={<VerifyAccount />} />
+            <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route path="/reset-password/:token" element={<ResetPassword />} />
+            <Route path="/email-template" element={<EmailTemplate />} />
+            <Route path="/docs" element={<Documentations />} />
+            <Route path="/smtplite" element={<Smtplite />} />
+            <Route path="/contact" element={<Contact />} />
+            <Route path="/console/login" element={<ConsoleLogin />} />
 
-          <Route path="/console" element={<ConsoleLayout />}>
-            <Route index element={<ConsoleOverview />} />
-            <Route path="users" element={<ConsoleUsers />} />
-            <Route path="users/:id" element={<ConsoleUserDetail />} />
-            <Route path="logs" element={<ConsoleLogs />} />
-            <Route path="emails" element={<ConsoleEmails />} />
-            <Route path="support" element={<ConsoleSupport />} />
-            <Route path="support/:id" element={<ConsoleSupportDetail />} />
-            <Route path="incidents" element={<ConsoleIncidents />} />
-            <Route path="health" element={<ConsoleHealth />} />
-          </Route>
+            <Route path="/console" element={<ConsoleLayout />}>
+              <Route index element={<ConsoleOverview />} />
+              <Route path="users" element={<ConsoleUsers />} />
+              <Route path="users/:id" element={<ConsoleUserDetail />} />
+              <Route path="logs" element={<ConsoleLogs />} />
+              <Route path="emails" element={<ConsoleEmails />} />
+              <Route path="support" element={<ConsoleSupport />} />
+              <Route path="support/:id" element={<ConsoleSupportDetail />} />
+              <Route path="incidents" element={<ConsoleIncidents />} />
+              <Route path="health" element={<ConsoleHealth />} />
+              <Route path="redis" element={<ConsoleRedis />} />
+            </Route>
 
-          <Route element={<ProtectedRoute />}>
-            <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/apikeys" element={<ApiKeys />} />
-            <Route path="/profile" element={<Profile />} />
-            <Route path="/app-credentials" element={<AppCredentials />} />
-            <Route path="/create-template" element={<EmailTemplateBuilder />} />
-            <Route path="/support" element={<Support />} />
-          </Route>
+            <Route element={<ProtectedRoute />}>
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/apikeys" element={<ApiKeys />} />
+              <Route path="/profile" element={<Profile />} />
+              <Route path="/app-credentials" element={<AppCredentials />} />
+              <Route path="/create-template" element={<EmailTemplateBuilder />} />
+              <Route path="/support" element={<Support />} />
+            </Route>
 
-          <Route path="*" element={<NotFound />} />
-        </Routes>
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </Suspense>
       </main>
 
       <SiteFooter />

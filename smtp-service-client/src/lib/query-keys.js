@@ -25,7 +25,10 @@ export const queryKeys = {
   },
   support: {
     all: ["support"],
-    myTickets: (params = {}) => [...queryKeys.support.all, "my-tickets", params],
+    myTickets: (params) =>
+      params === undefined
+        ? [...queryKeys.support.all, "my-tickets"]
+        : [...queryKeys.support.all, "my-tickets", params],
     myTicket: (id) => [...queryKeys.support.all, "my-ticket", id],
     issues: () => [...queryKeys.support.all, "issues"],
     incidents: () => [...queryKeys.support.all, "incidents"],
@@ -43,5 +46,6 @@ export const queryKeys = {
     tickets: (params = {}) => [...queryKeys.console.all, "tickets", params],
     ticket: (id) => [...queryKeys.console.all, "ticket", id],
     incidents: (params = {}) => [...queryKeys.console.all, "incidents", params],
+    redis: () => [...queryKeys.console.all, "redis"],
   },
 };

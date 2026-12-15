@@ -78,16 +78,17 @@ export const dashboardEndpoints = {
 
 export const supportEndpoints = {
   contact: (payload) => apiClient.post("/support/contact", payload),
-  myTickets: ({ page = 1, limit = 20, status = "all" } = {}) => {
+  myTickets: ({ page = 1, limit = 50, status = "all" } = {}) => {
     const params = new URLSearchParams({
       page: String(page),
       limit: String(limit),
-      status: String(status),
     });
+    if (status && status !== "all") params.set("status", String(status));
     return apiClient.get(`/support/my-tickets?${params.toString()}`);
   },
   myTicket: (id) => apiClient.get(`/support/my-tickets/${id}`),
-  reply: (id, body) => apiClient.post(`/support/my-tickets/${id}/reply`, { body }),
+  reply: (id, body, clientRequestId) =>
+    apiClient.post(`/support/my-tickets/${id}/reply`, { body, clientRequestId }),
   myIssues: () => apiClient.get("/support/my-issues"),
   publicIncidents: () => apiClient.get("/support/incidents"),
 };
@@ -118,4 +119,9 @@ export const consoleEndpoints = {
   createIncident: (payload) => apiClient.post("/console/incidents", payload),
   updateIncident: (id, payload) => apiClient.patch(`/console/incidents/${id}`, payload),
   addIncidentNote: (id, payload) => apiClient.post(`/console/incidents/${id}/notes`, payload),
+  redisConfigs: () => apiClient.get("/console/redis"),
+  createRedisConfig: (payload) => apiClient.post("/console/redis", payload),
+  updateRedisConfig: (id, payload) => apiClient.patch(`/console/redis/${id}`, payload),
+  deleteRedisConfig: (id) => apiClient.delete(`/console/redis/${id}`),
+  testRedisConfig: (id) => apiClient.post(`/console/redis/${id}/test`),
 };

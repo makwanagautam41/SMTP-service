@@ -104,10 +104,14 @@ apiClient.interceptors.response.use(
   (error) => {
     const requestUrl = error.config?.url || "";
     const isNetworkFailure = !error.response && error.code !== "ERR_CANCELED";
+    const method = String(error.config?.method || "get").toLowerCase();
+    const safeToReplay = ["get", "head", "options"].includes(method);
 
-    // Keep the Vercel deployment as a warm fallback when the VPS is unreachable.
+    // Keep the Vercel deployment as a warm fallback for reads. A timed-out
+    // write may already have committed, and the backup may use another database.
     if (
       isNetworkFailure &&
+      safeToReplay &&
       USER_API_BACKUP_BASE_URL &&
       !error.config?.__backupRetry &&
       error.config?.baseURL !== USER_API_BACKUP_BASE_URL

@@ -1,6 +1,7 @@
 import dotenv from "dotenv";
 import express from "express";
 import cors from "cors";
+import compression from "compression";
 import mongoose from "mongoose";
 import os from "os";
 import { connectDB } from "./config/db.js";
@@ -9,6 +10,7 @@ import userRouter from "./routes/userRoutes.js";
 import geminiRouter from "./routes/geminiRoutes.js";
 import consoleRouter from "./routes/consoleRoutes.js";
 import supportRouter from "./routes/supportRoutes.js";
+import internalRouter from "./routes/internalRoutes.js";
 import cookieParser from "cookie-parser";
 import {
   apiIpLimiter,
@@ -67,6 +69,18 @@ const corsOptions = {
 
 app.use(cors(corsOptions));
 app.use(securityHeaders);
+app.use(
+  compression({
+    threshold: 1024,
+    level: Number(process.env.COMPRESSION_LEVEL || 6),
+    filter(req, res) {
+      if (req.headers["x-no-compression"]) return false;
+      const type = String(res.getHeader("Content-Type") || "");
+      if (type.includes("text/event-stream")) return false;
+      return compression.filter(req, res);
+    },
+  }),
+);
 app.use(requestId);
 app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
@@ -89,7 +103,15 @@ async function ensureInitialized() {
   if (!initPromise) {
     initPromise = (async () => {
       await connectDB(process.env.MONGO_URI);
-      await runDatabaseMigrations();
+      if (process.env.VERCEL) {
+        // Index/backfill work must never hold the first serverless request
+        // hostage. It is idempotent and safe to run in the background.
+        runDatabaseMigrations().catch((err) => {
+          console.error("[migration] Background migration failed:", err.message);
+        });
+      } else {
+        await runDatabaseMigrations();
+      }
     })().catch((err) => {
       initPromise = null;
       throw err;
@@ -216,6 +238,7 @@ app.use("/api/users", userRouter);
 app.use("/api/gemini", geminiRouter);
 app.use("/api/support", supportRouter);
 app.use("/api/console", consoleRouter);
+app.use("/api/internal", internalRouter);
 
 app.use((req, res) => {
   res.status(404).json({ success: false, message: "Not found" });

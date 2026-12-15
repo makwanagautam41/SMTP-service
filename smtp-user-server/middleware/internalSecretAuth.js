@@ -9,3 +9,10 @@ export function internalSecretAuth(req) {
   if (a.length !== b.length) return false;
   return crypto.timingSafeEqual(a, b);
 }
+
+export function requireInternalSecret(req, res, next) {
+  if (!internalSecretAuth(req)) {
+    return res.status(401).json({ success: false, message: "Unauthorized" });
+  }
+  return next();
+}

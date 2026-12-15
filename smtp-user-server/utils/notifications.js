@@ -49,7 +49,7 @@ export async function notifyAdministrators({ subject, html, text, meta = {} }) {
             meta,
             from: process.env.SMTPLITE_RELAY_USER || undefined,
           },
-          { waitForStatus: false }
+          { waitForStatus: false, timeoutMs: Number(process.env.SMTPLITE_SUPPORT_TIMEOUT_MS || 4000) }
         )
       )
     );
@@ -102,7 +102,7 @@ export async function sendTicketAcknowledgment(ticket) {
         meta: { ticketId: String(ticket._id), ticketNumber: ticket.ticketNumber },
         from: process.env.SMTPLITE_RELAY_USER || undefined,
       },
-      { waitForStatus: false }
+      { waitForStatus: false, timeoutMs: Number(process.env.SMTPLITE_SUPPORT_TIMEOUT_MS || 4000) }
     );
   } catch (err) {
     await writeSystemLog({

@@ -2,6 +2,8 @@ import AppCredential from "../models/AppCredential.js";
 import ApiKey from "../models/ApiKey.js";
 import EmailTemplate from "../models/EmailTemplate.js";
 import Email from "../models/Email.js";
+import SupportTicket from "../models/SupportTicket.js";
+import RedisConfig from "../models/RedisConfig.js";
 
 /**
  * Idempotent startup schema/index migration:
@@ -25,6 +27,8 @@ export async function runDatabaseMigrations() {
       ApiKey.createIndexes().catch(() => {}),
       EmailTemplate.createIndexes().catch(() => {}),
       Email.createIndexes().catch(() => {}),
+      SupportTicket.createIndexes().catch(() => {}),
+      RedisConfig.createIndexes().catch(() => {}),
     ]);
 
     // Safe backfill for legacy API keys without appCredential binding

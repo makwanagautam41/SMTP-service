@@ -2,22 +2,16 @@ import crypto from "crypto";
 
 const ALGORITHM = "aes-256-gcm";
 const IV_LENGTH = 12;
-const AUTH_TAG_LENGTH = 16;
+const APP_ENCRYPTION_KEY = "APP_ENCRYPTION_KEY";
 
 function getKey() {
-  const key = process.env.APP_ENCRYPTION_KEY;
-
-  if (!key) {
-    throw new Error("APP_ENCRYPTION_KEY is not set");
+  const keyBase64 = process.env[APP_ENCRYPTION_KEY];
+  if (!keyBase64) throw new Error(`${APP_ENCRYPTION_KEY} is not set`);
+  const key = Buffer.from(keyBase64, "base64");
+  if (key.length !== 32) {
+    throw new Error(`${APP_ENCRYPTION_KEY} must be 32 bytes (base64-encoded)`);
   }
-
-  const bufferKey = Buffer.from(key, "base64");
-
-  if (bufferKey.length !== 32) {
-    throw new Error("APP_ENCRYPTION_KEY must be 32 bytes");
-  }
-
-  return bufferKey;
+  return key;
 }
 
 export function encrypt(text) {
@@ -25,34 +19,32 @@ export function encrypt(text) {
   const iv = crypto.randomBytes(IV_LENGTH);
 
   const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
-
   const encrypted = Buffer.concat([
     cipher.update(String(text), "utf8"),
     cipher.final(),
   ]);
-
   const tag = cipher.getAuthTag();
 
   return `${iv.toString("base64")}:${encrypted.toString("base64")}:${tag.toString("base64")}`;
 }
 
-export function decrypt(payload) {
+export function decrypt(encryptedPayload) {
   const key = getKey();
+  const parts = String(encryptedPayload || "").split(":");
+  if (parts.length !== 3) throw new Error("Invalid encrypted payload format");
 
-  const [iv, encrypted, tag] = payload.split(":");
+  const iv = Buffer.from(parts[0], "base64");
+  const ciphertext = Buffer.from(parts[1], "base64");
+  const authTag = Buffer.from(parts[2], "base64");
 
-  const decipher = crypto.createDecipheriv(
-    ALGORITHM,
-    key,
-    Buffer.from(iv, "base64"),
-  );
-
-  decipher.setAuthTag(Buffer.from(tag, "base64"));
+  const decipher = crypto.createDecipheriv(ALGORITHM, key, iv, {
+    authTagLength: 16,
+  });
+  decipher.setAuthTag(authTag);
 
   const decrypted = Buffer.concat([
-    decipher.update(Buffer.from(encrypted, "base64")),
+    decipher.update(ciphertext),
     decipher.final(),
   ]);
-
   return decrypted.toString("utf8");
 }

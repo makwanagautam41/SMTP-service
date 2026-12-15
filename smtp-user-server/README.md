@@ -345,8 +345,11 @@ SMTPLITE_API_URL=http://localhost:5000
 SMTPLITE_RELAY_USER=smtplitee@gmail.com
 INTERNAL_SERVER_SECRET=shared_secret_with_email_server
 
-# Redis (Docker: redis://redis:6379; empty uses memory fallback)
+# Redis fallback (Docker: redis://redis:6379; empty uses memory fallback)
+# Prefer Console → Redis: encrypted connections stored in MongoDB are tried
+# first and apply to both APIs without a redeploy.
 REDIS_URL=
+REDIS_URLS=
 
 # Administrative alerts and short-lived console sessions
 ADMIN_ALERT_EMAILS=smtplitee@gmail.com
@@ -354,6 +357,16 @@ CONSOLE_OTP_TTL_MS=300000
 CONSOLE_IDLE_MS=300000
 CONSOLE_ABSOLUTE_MS=900000
 ```
+
+**Console-managed Redis:** open `/console/redis` as an `admin` to inspect the
+live backend and test connections, or as `administrative` to add, edit, and
+remove encrypted connection URLs. Lower priority numbers are tried first and a
+primary connection always wins. The email API reads the same list through
+`GET /api/internal/redis-config`, authenticated with
+`INTERNAL_SERVER_SECRET`, and decrypts it with the same
+`APP_ENCRYPTION_KEY`. Both servers fall back to `REDIS_URL` / `REDIS_URLS` and
+finally to in-process memory, so a missing or unreachable Redis never blocks an
+API request.
 
 **4. Generate encryption key:**
 

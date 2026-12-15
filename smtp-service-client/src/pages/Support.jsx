@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   IconAlertTriangle,
@@ -34,17 +34,46 @@ import {
 } from "@/hooks/useSupportQueries";
 import { formatDate, formatRelative } from "@/components/console/format";
 
+const TICKET_STATUSES = ["open", "in_progress", "waiting", "resolved", "closed"];
+const STATUS_LABELS = {
+  all: "All",
+  open: "Open",
+  in_progress: "In progress",
+  waiting: "Waiting",
+  resolved: "Resolved",
+  closed: "Closed",
+};
+
+function newRequestId() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return `reply-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
 export default function Support() {
+  const [tab, setTab] = useState("tickets");
   const [status, setStatus] = useState("all");
   const [selectedId, setSelectedId] = useState(null);
   const [reply, setReply] = useState("");
+  const replyRequestId = useRef(null);
 
-  const ticketsQuery = useMyTicketsQuery({ page: 1, limit: 25, status });
+  // Fetch every ticket once. Switching status tabs filters in memory instead of
+  // issuing another request for each tab.
+  const ticketsQuery = useMyTicketsQuery({ page: 1, limit: 50 });
   const ticketQuery = useMyTicketQuery(selectedId);
-  const issuesQuery = useMyIssuesQuery();
+  // The issue log is only needed when its tab is opened.
+  const issuesQuery = useMyIssuesQuery(tab === "issues");
   const replyMutation = useReplyTicketMutation(selectedId);
 
   const ticket = ticketQuery.data?.ticket;
+  const tickets = useMemo(
+    () => ticketsQuery.data?.items || [],
+    [ticketsQuery.data],
+  );
+  const counts = ticketsQuery.data?.counts || {};
+  const visibleTickets = useMemo(
+    () => (status === "all" ? tickets : tickets.filter((item) => item.status === status)),
+    [tickets, status],
+  );
 
   return (
     <>
@@ -63,7 +92,7 @@ export default function Support() {
       />
 
       <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-8">
-        <Tabs defaultValue="tickets" className="space-y-5">
+        <Tabs value={tab} onValueChange={setTab} className="space-y-5">
           <TabsList>
             <TabsTrigger value="tickets">Tickets</TabsTrigger>
             <TabsTrigger value="issues">Issue log</TabsTrigger>
@@ -77,15 +106,21 @@ export default function Support() {
                 onClick={() => setStatus("all")}
               >
                 All
+                <span className="ml-1 font-mono text-[10px] opacity-70">
+                  {ticketsQuery.data?.total || 0}
+                </span>
               </Button>
-              {["open", "in_progress", "waiting", "resolved", "closed"].map((value) => (
+              {TICKET_STATUSES.map((value) => (
                 <Button
                   key={value}
                   variant={status === value ? "default" : "outline"}
                   size="sm"
                   onClick={() => setStatus(value)}
                 >
-                  {value.replaceAll("_", " ")}
+                  {STATUS_LABELS[value]}
+                  <span className="ml-1 font-mono text-[10px] opacity-70">
+                    {counts[value] || 0}
+                  </span>
                 </Button>
               ))}
             </div>
@@ -98,7 +133,7 @@ export default function Support() {
               />
             ) : ticketsQuery.isLoading ? (
               <ListSkeleton rows={4} />
-            ) : ticketsQuery.data?.items?.length === 0 ? (
+            ) : visibleTickets.length === 0 ? (
               <EmptyState
                 icon={IconMessage}
                 title="No tickets in this view"
@@ -111,7 +146,7 @@ export default function Support() {
               />
             ) : (
               <div className="grid gap-3">
-                {ticketsQuery.data.items.map((item) => (
+                {visibleTickets.map((item) => (
                   <Card key={item._id} className="shadow-xs">
                     <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0">
@@ -137,6 +172,7 @@ export default function Support() {
                         onClick={() => {
                           setSelectedId(item._id);
                           setReply("");
+                          replyRequestId.current = null;
                         }}
                       >
                         Open <IconArrowRight className="size-3.5" />
@@ -338,14 +374,26 @@ export default function Support() {
                       size="sm"
                       className="w-full gap-1.5"
                       disabled={!reply.trim() || replyMutation.isPending}
-                      onClick={() =>
-                        replyMutation.mutate(reply.trim(), {
-                          onSuccess: () => {
-                            setReply("");
-                            ticketQuery.refetch();
+                      onClick={() => {
+                        // Reuse the same id while a send is unresolved so a
+                        // retry after a timeout cannot create a duplicate note.
+                        if (!replyRequestId.current) {
+                          replyRequestId.current = newRequestId();
+                        }
+                        replyMutation.mutate(
+                          {
+                            body: reply.trim(),
+                            clientRequestId: replyRequestId.current,
                           },
-                        })
-                      }
+                          {
+                            onSuccess: () => {
+                              replyRequestId.current = null;
+                              setReply("");
+                              ticketQuery.refetch();
+                            },
+                          },
+                        );
+                      }}
                     >
                       <IconSend className="size-3.5" />
                       {replyMutation.isPending ? "Sending…" : "Send reply"}

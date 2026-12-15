@@ -20,7 +20,7 @@ export async function sendEmail(
     templateId,
     variables,
   },
-  { waitForStatus = false } = {},
+  { waitForStatus = false, timeoutMs } = {},
 ) {
   if (!to) throw new Error("Recipient 'to' is required");
 
@@ -29,7 +29,10 @@ export async function sendEmail(
     ? apiBase
     : `${apiBase}/api/email/send`;
   const eventsUrlBase = `${apiBase}/api/email/events`.replace(/\/+$/, "");
-  const timeoutMs = Number(process.env.SMTPLITE_TIMEOUT_MS || 180000);
+  const statusTimeoutMs = Number(process.env.SMTPLITE_TIMEOUT_MS || 180000);
+  const requestTimeoutMs = Number(
+    timeoutMs ?? process.env.SMTPLITE_SEND_TIMEOUT_MS ?? 10000,
+  );
   const internalSecret = process.env.INTERNAL_SERVER_SECRET || "";
 
   const payload = {
@@ -52,7 +55,7 @@ export async function sendEmail(
         "x-internal-secret": internalSecret,
       }),
     },
-    timeout: 30000,
+    timeout: requestTimeoutMs,
   });
 
   const emailId = resp?.data?.id || null;
@@ -62,7 +65,7 @@ export async function sendEmail(
 
   const status = await waitEmailStatus(
     emailId,
-    timeoutMs,
+    statusTimeoutMs,
     eventsUrlBase,
     internalSecret,
   );

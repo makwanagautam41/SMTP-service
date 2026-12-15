@@ -2,6 +2,7 @@ import dotenv from "dotenv";
 import express from "express";
 import { createRequire } from "module";
 import cors from "cors";
+import compression from "compression";
 import mongoose from "mongoose";
 import os from "os";
 import { connectDB } from "./config/db.js";
@@ -59,6 +60,18 @@ app.use(
 );
 
 app.use(securityHeaders);
+app.use(
+  compression({
+    threshold: 1024,
+    level: Number(process.env.COMPRESSION_LEVEL || 6),
+    filter(req, res) {
+      if (req.headers["x-no-compression"]) return false;
+      const type = String(res.getHeader("Content-Type") || "");
+      if (type.includes("text/event-stream")) return false;
+      return compression.filter(req, res);
+    },
+  }),
+);
 app.use(requestId);
 app.use(express.json({ limit: "512kb" }));
 app.use(cookieParser());

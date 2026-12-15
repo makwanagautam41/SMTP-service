@@ -310,3 +310,71 @@ export function useConsoleIncidentNoteMutation() {
     },
   });
 }
+
+export function useConsoleRedisConfigsQuery(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.console.redis(),
+    queryFn: consoleEndpoints.redisConfigs,
+    staleTime: 15 * 1000,
+    retry: false,
+    enabled,
+  });
+}
+
+function useRedisInvalidation() {
+  const qc = useQueryClient();
+  return () => {
+    qc.invalidateQueries({ queryKey: queryKeys.console.redis() });
+    qc.invalidateQueries({ queryKey: queryKeys.console.health() });
+    qc.invalidateQueries({ queryKey: queryKeys.console.overview() });
+  };
+}
+
+export function useConsoleCreateRedisConfigMutation() {
+  const invalidate = useRedisInvalidation();
+  return useMutation({
+    mutationFn: (payload) => consoleEndpoints.createRedisConfig(payload),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Redis connection added");
+    },
+  });
+}
+
+export function useConsoleUpdateRedisConfigMutation() {
+  const invalidate = useRedisInvalidation();
+  return useMutation({
+    mutationFn: ({ id, payload }) =>
+      consoleEndpoints.updateRedisConfig(id, payload),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Redis connection updated");
+    },
+  });
+}
+
+export function useConsoleDeleteRedisConfigMutation() {
+  const invalidate = useRedisInvalidation();
+  return useMutation({
+    mutationFn: (id) => consoleEndpoints.deleteRedisConfig(id),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Redis connection removed");
+    },
+  });
+}
+
+export function useConsoleTestRedisConfigMutation() {
+  const invalidate = useRedisInvalidation();
+  return useMutation({
+    mutationFn: (id) => consoleEndpoints.testRedisConfig(id),
+    onSuccess: ({ result }) => {
+      invalidate();
+      if (result?.ok) {
+        toast.success(`Connection succeeded in ${result.latencyMs} ms`);
+      } else {
+        toast.error(result?.message || "Connection test failed");
+      }
+    },
+  });
+}

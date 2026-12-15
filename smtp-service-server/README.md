@@ -328,7 +328,12 @@ APP_ENCRYPTION_KEY=your_app_encryption_key
 
 # Redis is shared with the user server over the internal Docker network.
 # Leave empty locally to use the in-memory rate-limit fallback.
+# Console-managed connections are fetched from the user API and tried first;
+# REDIS_URL/REDIS_URLS remain the fallback.
 REDIS_URL=
+REDIS_URLS=
+SMTPLITE_USER_API_URL=https://your-user-api-domain.example
+REDIS_CONFIG_REMOTE_ENABLED=true
 
 # Generous rate limits and abuse-engine volume threshold
 EMAIL_IP_RATE_LIMIT=1200
@@ -649,8 +654,9 @@ The gateway is available on port `HOST_PORT` (default `5000`). It routes
 `/user-api/*` to the user API and everything else to this email API. The Compose
 file joins the named Docker network `smtplite`, where the user-server stack runs
 a private Redis instance. Set `REDIS_URL=redis://redis:6379` in this server's
-`.env` so both services share rate-limit state. MongoDB runs outside Docker and
-is not exposed by this Compose file.
+`.env` as a fallback, or add the same endpoint under Console → Redis so both
+services pick it up from the database without a redeploy. MongoDB runs outside
+Docker and is not exposed by this Compose file.
 
 ---
 

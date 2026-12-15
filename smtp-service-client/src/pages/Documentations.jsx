@@ -645,6 +645,13 @@ data: {"id":"68ff93116cd6d04590c93716","status":"sent","time":"2026-12-09T10:30:
                 sending is protected by an adaptive abuse engine instead of a low hard cap, so
                 legitimate high-volume senders are not throttled like attackers.
               </p>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Administrators register one or more encrypted Redis connections in Console →
+                Redis. Both APIs try them in priority order, cache the active client, and fail
+                fast to in-process memory, so an unreachable Redis never stalls an API request.
+                A <span className="font-mono">REDIS_URL</span> environment variable stays
+                available as a fallback.
+              </p>
               <div className="rounded-lg border border-border overflow-hidden">
                 <Table>
                   <TableHeader>

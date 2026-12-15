@@ -7,6 +7,7 @@ const ticketNoteSchema = new mongoose.Schema(
     authorRole: { type: String, default: "" },
     body: { type: String, required: true },
     internal: { type: Boolean, default: false },
+    clientRequestId: { type: String, default: "", maxlength: 120 },
     createdAt: { type: Date, default: Date.now },
   },
   { _id: true },
@@ -45,10 +46,15 @@ const supportTicketSchema = new mongoose.Schema(
     resolution: { type: String, default: "" },
     resolvedAt: { type: Date, default: null },
     resolvedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    clientRequestId: { type: String, default: undefined, maxlength: 120 },
   },
   { timestamps: true },
 );
 
 supportTicketSchema.index({ status: 1, priority: 1, createdAt: -1 });
+supportTicketSchema.index(
+  { clientRequestId: 1 },
+  { unique: true, sparse: true, name: "clientRequestId_unique" },
+);
 
 export default mongoose.models.SupportTicket || mongoose.model("SupportTicket", supportTicketSchema);

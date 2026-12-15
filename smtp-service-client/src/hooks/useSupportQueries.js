@@ -16,7 +16,9 @@ export function useMyTicketsQuery(params) {
   return useQuery({
     queryKey: queryKeys.support.myTickets(params),
     queryFn: () => supportEndpoints.myTickets(params),
-    staleTime: 15 * 1000,
+    staleTime: 60 * 1000,
+    gcTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
     placeholderData: (previous) => previous,
   });
 }
@@ -26,13 +28,15 @@ export function useMyTicketQuery(id) {
     queryKey: queryKeys.support.myTicket(id),
     queryFn: () => supportEndpoints.myTicket(id),
     enabled: Boolean(id),
+    staleTime: 30 * 1000,
   });
 }
 
 export function useReplyTicketMutation(id) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body) => supportEndpoints.reply(id, body),
+    mutationFn: ({ body, clientRequestId }) =>
+      supportEndpoints.reply(id, body, clientRequestId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.support.myTickets() });
       qc.invalidateQueries({ queryKey: queryKeys.support.myTicket(id) });
@@ -41,11 +45,12 @@ export function useReplyTicketMutation(id) {
   });
 }
 
-export function useMyIssuesQuery() {
+export function useMyIssuesQuery(enabled = true) {
   return useQuery({
     queryKey: queryKeys.support.issues(),
     queryFn: supportEndpoints.myIssues,
-    staleTime: 15 * 1000,
+    staleTime: 60 * 1000,
+    enabled,
   });
 }
 

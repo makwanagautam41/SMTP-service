@@ -26,6 +26,13 @@ import {
   updateConsoleUserAccess,
   verifyConsoleOtp,
 } from "../controllers/consoleController.js";
+import {
+  createRedisConfig,
+  deleteRedisConfig,
+  getRedisConfigs,
+  testRedisConfig,
+  updateRedisConfig,
+} from "../controllers/redisConfigController.js";
 
 const router = express.Router();
 
@@ -61,5 +68,11 @@ router.get("/incidents", getConsoleIncidents);
 router.post("/incidents", requireMinRole("admin"), createConsoleIncident);
 router.patch("/incidents/:id", requireMinRole("admin"), updateConsoleIncident);
 router.post("/incidents/:id/notes", addConsoleIncidentNote);
+
+router.get("/redis", requireMinRole("admin"), getRedisConfigs);
+router.post("/redis", requireMinRole("administrative"), createRedisConfig);
+router.patch("/redis/:id", requireMinRole("administrative"), updateRedisConfig);
+router.delete("/redis/:id", requireMinRole("administrative"), deleteRedisConfig);
+router.post("/redis/:id/test", requireMinRole("admin"), testRedisConfig);
 
 export default router;

@@ -1,9 +1,10 @@
 name: Deploy SMTP User Server
 
+# Deliberately paused: the Vercel deployment is the live API for now. Automatic
+# VPS deployment is disabled until the gateway/domain rollout is approved.
+# To deploy later, set the repository variable USER_SERVER_DEPLOY_ENABLED=true
+# and run this workflow manually.
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
@@ -15,6 +16,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: vars.USER_SERVER_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Configure SSH

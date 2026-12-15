@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   IconAlertTriangle,
@@ -70,6 +70,7 @@ export default function Contact() {
   const user = useAuthStore(selectUser);
   const mutation = useContactMutation();
   const [submitted, setSubmitted] = useState(null);
+  const requestIdRef = useRef(null);
   const [form, setForm] = useState({
     name: user?.name || "",
     email: user?.email || "",
@@ -80,16 +81,31 @@ export default function Contact() {
     website: "",
   });
 
-  const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+  const update = (key, value) => {
+    requestIdRef.current = null;
+    setForm((current) => ({ ...current, [key]: value }));
+  };
 
   const onSubmit = async (event) => {
     event.preventDefault();
+    if (mutation.isPending) return;
+
+    // Keep one idempotency key per submission attempt. If the response is lost
+    // in transit, sending again returns the original ticket instead of a copy.
+    if (!requestIdRef.current) {
+      requestIdRef.current = globalThis.crypto?.randomUUID
+        ? globalThis.crypto.randomUUID()
+        : `contact-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    }
+
     try {
       const result = await mutation.mutateAsync({
         ...form,
         email: form.email.trim().toLowerCase(),
         urgent: form.urgent || form.category === "urgent" || form.category === "security",
+        clientRequestId: requestIdRef.current,
       });
+      requestIdRef.current = null;
       setSubmitted(result);
       setForm((current) => ({
         ...current,
