@@ -60,7 +60,13 @@ const ROLE_ORDER = { user: 0, employee: 1, admin: 2, administrative: 3 };
 
 const EMPTY_FORM = {
   name: "",
+  connectionMode: "url",
   url: "",
+  host: "",
+  port: "6379",
+  username: "",
+  password: "",
+  tls: true,
   priority: "100",
   enabled: true,
   isPrimary: false,
@@ -109,13 +115,20 @@ export default function ConsoleRedis() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [viewNotes, setViewNotes] = useState(null);
 
   useEffect(() => {
     if (!formOpen) return;
     if (editing) {
       setForm({
         name: editing.name || "",
+        connectionMode: "url",
         url: "",
+        host: "",
+        port: "6379",
+        username: "",
+        password: "",
+        tls: true,
         priority: String(editing.priority ?? 100),
         enabled: Boolean(editing.enabled),
         isPrimary: Boolean(editing.isPrimary),
@@ -151,7 +164,19 @@ export default function ConsoleRedis() {
       isPrimary: form.isPrimary,
       notes: form.notes.trim(),
     };
-    if (form.url.trim()) payload.url = form.url.trim();
+    if (form.connectionMode === "url") {
+      if (form.url.trim()) payload.url = form.url.trim();
+    } else {
+      payload.connection = {
+        socket: {
+          host: form.host.trim(),
+          port: Number(form.port),
+          tls: form.tls,
+        },
+        username: form.username.trim(),
+        password: form.password,
+      };
+    }
 
     if (editing) {
       updateMutation.mutate(
@@ -330,9 +355,20 @@ export default function ConsoleRedis() {
                               {item.urlPreview}
                             </p>
                             {item.notes && (
-                              <p className="mt-1 text-[11px] text-muted-foreground">
-                                {item.notes}
-                              </p>
+                              <div className="mt-1 flex min-w-0 items-center gap-2">
+                                <p className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+                                  {item.notes}
+                                </p>
+                                <Button
+                                  type="button"
+                                  variant="link"
+                                  size="sm"
+                                  className="h-auto shrink-0 p-0 text-[11px]"
+                                  onClick={() => setViewNotes(item)}
+                                >
+                                  View
+                                </Button>
+                              </div>
                             )}
                           </TableCell>
                           <TableCell>
@@ -417,13 +453,13 @@ export default function ConsoleRedis() {
       </div>
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit Redis connection" : "Add Redis connection"}</DialogTitle>
             <DialogDescription>
               {editing
-                ? "Leave the URL blank to keep the stored credential unchanged."
-                : "Paste a redis:// or rediss:// URL. Credentials are encrypted before storage."}
+                ? "Leave the URL blank to keep the stored credential unchanged, or enter socket details to replace it."
+                : "Use a Redis URL or enter the socket and optional credentials. Secrets are encrypted before storage."}
             </DialogDescription>
           </DialogHeader>
 
@@ -440,20 +476,99 @@ export default function ConsoleRedis() {
               />
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="redis-url">
-                Connection URL {editing && <span className="text-muted-foreground">(optional)</span>}
-              </Label>
-              <Input
-                id="redis-url"
-                value={form.url}
-                onChange={(event) => update("url", event.target.value)}
-                placeholder="rediss://default:password@host:6379"
-                autoComplete="off"
-                spellCheck={false}
-                required={!editing}
-              />
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={form.connectionMode === "url" ? "default" : "outline"}
+                aria-pressed={form.connectionMode === "url"}
+                onClick={() => update("connectionMode", "url")}
+              >
+                Connection URL
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={form.connectionMode === "socket" ? "default" : "outline"}
+                aria-pressed={form.connectionMode === "socket"}
+                onClick={() => update("connectionMode", "socket")}
+              >
+                Socket details
+              </Button>
             </div>
+
+            {form.connectionMode === "url" ? (
+              <div className="space-y-2">
+                <Label htmlFor="redis-url">
+                  Connection URL {editing && <span className="text-muted-foreground">(optional)</span>}
+                </Label>
+                <Input
+                  id="redis-url"
+                  value={form.url}
+                  onChange={(event) => update("url", event.target.value)}
+                  placeholder="rediss://default:password@host:6379"
+                  autoComplete="off"
+                  spellCheck={false}
+                  required={!editing}
+                />
+              </div>
+            ) : (
+              <div className="space-y-4 rounded-lg border border-border p-3">
+                <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
+                  <div className="space-y-2">
+                    <Label htmlFor="redis-host">Socket host</Label>
+                    <Input
+                      id="redis-host"
+                      value={form.host}
+                      onChange={(event) => update("host", event.target.value)}
+                      placeholder="redis.example.com"
+                      autoComplete="off"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="redis-port">Port</Label>
+                    <Input
+                      id="redis-port"
+                      type="number"
+                      min="1"
+                      max="65535"
+                      value={form.port}
+                      onChange={(event) => update("port", event.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="redis-username">Username (optional)</Label>
+                    <Input
+                      id="redis-username"
+                      value={form.username}
+                      onChange={(event) => update("username", event.target.value)}
+                      autoComplete="off"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="redis-password">Password (optional)</Label>
+                    <Input
+                      id="redis-password"
+                      type="password"
+                      value={form.password}
+                      onChange={(event) => update("password", event.target.value)}
+                      autoComplete="new-password"
+                    />
+                  </div>
+                </div>
+                <FormSwitch
+                  id="redis-tls"
+                  label="Use TLS"
+                  hint="Creates a rediss:// connection for hosted Redis providers."
+                  checked={form.tls}
+                  onCheckedChange={(value) => update("tls", value)}
+                />
+              </div>
+            )}
 
             <div className="space-y-2">
               <Label htmlFor="redis-priority">Priority</Label>
@@ -511,6 +626,30 @@ export default function ConsoleRedis() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(viewNotes)}
+        onOpenChange={(open) => !open && setViewNotes(null)}
+      >
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="break-words">
+              {viewNotes?.name ? `${viewNotes.name} notes` : "Connection notes"}
+            </DialogTitle>
+            <DialogDescription>Full notes for this Redis connection.</DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[60dvh] overflow-y-auto rounded-md border border-border bg-muted/30 p-3">
+            <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+              {viewNotes?.notes}
+            </p>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setViewNotes(null)}>
+              Close
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

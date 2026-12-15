@@ -360,7 +360,9 @@ CONSOLE_ABSOLUTE_MS=900000
 
 **Console-managed Redis:** open `/console/redis` as an `admin` to inspect the
 live backend and test connections, or as `administrative` to add, edit, and
-remove encrypted connection URLs. Lower priority numbers are tried first and a
+remove encrypted connections. Enter either a `redis://` / `rediss://` URL or
+socket host and port with optional username, password, and TLS. Credentials
+are encrypted before storage. Lower priority numbers are tried first and a
 primary connection always wins. The email API reads the same list through
 `GET /api/internal/redis-config`, authenticated with
 `INTERNAL_SERVER_SECRET`, and decrypts it with the same

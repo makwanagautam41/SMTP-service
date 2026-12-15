@@ -25,6 +25,44 @@ function parseRedisUrl(value) {
   return parsed.toString();
 }
 
+function parseRedisConnection(input = {}) {
+  const url = String(input.url || "").trim();
+  if (url) return parseRedisUrl(url);
+
+  const socket = input.socket ||
+    (input.host !== undefined || input.port !== undefined
+      ? { host: input.host, port: input.port }
+      : null);
+  if (!socket) return "";
+
+  const host = String(socket.host || "").trim();
+  const port = Number(socket.port);
+  if (!host || /[\/?#@%\s]/.test(host)) {
+    throw new Error("Enter a valid Redis socket host");
+  }
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error("Redis socket port must be between 1 and 65535");
+  }
+
+  const normalizedHost =
+    host.includes(":") && !(host.startsWith("[") && host.endsWith("]"))
+      ? `[${host}]`
+      : host;
+  const protocol = parseBoolean(input.tls ?? socket.tls, false)
+    ? "rediss:"
+    : "redis:";
+  let parsed;
+  try {
+    parsed = new URL(`${protocol}//${normalizedHost}:${port}`);
+  } catch {
+    throw new Error("Enter a valid Redis socket host");
+  }
+
+  parsed.username = String(input.username || "").trim();
+  parsed.password = String(input.password || "");
+  return parseRedisUrl(parsed.toString());
+}
+
 function previewUrl(encrypted) {
   try {
     const parsed = new URL(decrypt(encrypted));
@@ -118,7 +156,13 @@ export async function createRedisConfig(req, res) {
     }
     let url;
     try {
-      url = parseRedisUrl(req.body?.url);
+      url = parseRedisConnection(req.body?.connection || req.body || {});
+      if (!url) {
+        return res.status(400).json({
+          success: false,
+          message: "Provide a Redis URL or socket host and port",
+        });
+      }
     } catch (err) {
       return res.status(400).json({ success: false, message: err.message });
     }
@@ -181,9 +225,22 @@ export async function updateRedisConfig(req, res) {
       }
       update.name = name;
     }
-    if (req.body?.url) {
+    const hasConnectionInput =
+      req.body?.url !== undefined ||
+      req.body?.connection !== undefined ||
+      req.body?.socket !== undefined ||
+      req.body?.host !== undefined ||
+      req.body?.port !== undefined;
+    if (hasConnectionInput) {
       try {
-        update.urlEncrypted = encrypt(parseRedisUrl(req.body.url));
+        const url = parseRedisConnection(req.body.connection || req.body);
+        if (!url) {
+          return res.status(400).json({
+            success: false,
+            message: "Provide a Redis URL or socket host and port",
+          });
+        }
+        update.urlEncrypted = encrypt(url);
       } catch (err) {
         return res.status(400).json({ success: false, message: err.message });
       }
