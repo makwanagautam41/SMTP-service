@@ -89,13 +89,17 @@ See `docs/DEPLOYMENT.md` for the exact commands and environment values.
 
 Available at `/console` and linked in the header for authorized accounts.
 
-- **Two-factor login** — password plus a six-digit email OTP.
+- **Console two-factor login** — password plus an email OTP until the user
+  enrolls an authenticator, then password plus TOTP; trusted browsers may skip
+  TOTP for 30 days while still requiring the password.
 - **One-time codes** — stored hashed in Redis with a five-minute lifetime and
   five attempts.
-- **Short-lived sessions** — five-minute idle timeout, fifteen-minute absolute
-  lifetime, server-side hashed tokens, `sessionStorage` only, and session loss
-  when the browser closes.
+- **Activity-aware sessions** — five-minute idle timeout with renewal only from
+  recent user activity in a visible tab, a twelve-hour absolute lifetime,
+  server-side hashed tokens, and `sessionStorage` session tokens.
 - **Roles** — `employee`, `admin`, `administrative`, enforced server-side.
+- **Email controls** — admin switches for user/API email delivery and each
+  system email category, enforced both at enqueue and before SMTP delivery.
 - **Overview** — users, email totals, system mailbox totals, top accounts,
   tickets, incidents, log volume, queue and infrastructure health.
 - **Users** — search/filter, email counts, verification, last login IP/time,

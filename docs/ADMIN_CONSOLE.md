@@ -10,7 +10,7 @@ with both `adminAccess: true` and a console role.
 |------|----------------|
 | `user` | none |
 | `employee` | overview, email logs, support queue, incidents, system logs, health |
-| `admin` | employee pages plus user directory, ticket assignment/resolution, email retry, incident management |
+| `admin` | employee pages plus user directory, ticket assignment/resolution, email retry, incident management, email delivery policy |
 | `administrative` | admin pages plus changing another account's role and console access, deleting email logs |
 
 Role and `adminAccess` are stored on the `User` document. The backend enforces
@@ -19,14 +19,21 @@ permissions on every console route; the UI only hides controls for clarity.
 ## Authentication
 
 1. `POST /api/console/auth/request-otp` with email and password.
-2. If the account exists, is verified, and has a console role, a six-digit code
-   is emailed. Unknown accounts receive the same generic response.
-3. `POST /api/console/auth/verify-otp` with email and code.
-4. The server issues a random token. Its SHA-256 hash is stored in `AdminSession`;
+2. Users without an authenticator receive a six-digit email code. Enrolled users
+   verify a TOTP code instead. Both challenges are created only after password
+   validation and are limited to five attempts. Unknown accounts receive a
+   generic response.
+3. `POST /api/console/auth/verify-otp` with email and the email or authenticator
+   code.
+4. An authenticator user may opt to trust the current browser for 30 days.
+   The password is still required on later sign-ins; the persistent cookie is
+   HTTP-only and the server stores only its SHA-256 token hash.
+5. The server issues a random session token. Its SHA-256 hash is stored in `AdminSession`;
    the raw token is returned in an `HttpOnly` cookie and in the JSON response.
-5. The client stores the token in `sessionStorage` and sends it as
+6. The client stores the session token in `sessionStorage` and sends it as
    `x-console-token` (plus the cookie when same-site). Closing the browser
-   destroys `sessionStorage`, so the session cannot be resumed from a restart.
+   destroys `sessionStorage`; a trusted browser still requires a new password
+   sign-in but can skip the authenticator code.
 
 ### Session limits
 
@@ -34,13 +41,15 @@ permissions on every console route; the UI only hides controls for clarity.
 |-------|---------|-------------|
 | OTP lifetime | 5 minutes | `CONSOLE_OTP_TTL_MS` |
 | Idle timeout | 5 minutes | `CONSOLE_IDLE_MS` |
-| Absolute lifetime | 15 minutes | `CONSOLE_ABSOLUTE_MS` |
-| Heartbeat | every 60 seconds | client |
+| Absolute lifetime | 12 hours | `CONSOLE_ABSOLUTE_MS` |
+| Heartbeat | every 15 seconds only after recent activity in a visible tab | client |
 | OTP attempts | 5 | fixed |
+| Trusted browser | 30 days | fixed |
 
-Each authenticated console request extends `expiresAt`, capped by
-`absoluteExpiresAt`. Logout revokes the session immediately. Changing a user's
-role or revoking `adminAccess` revokes all of that user's active sessions.
+Only explicit activity heartbeats extend `expiresAt`, capped by
+`absoluteExpiresAt`; background API polling does not keep an idle session alive.
+Logout revokes the session immediately. Changing a user's role or revoking
+`adminAccess` revokes all of that user's active sessions.
 
 ## Pages
 
@@ -50,7 +59,13 @@ role or revoking `adminAccess` revokes all of that user's active sessions.
   email counts, last login IP and time, and a detail view with API keys,
   credentials, templates, tickets, logs, and access editing.
 - **Email logs** — filter by scope (user/system), status, date, account, and
-  search; inspect the event timeline and SMTP error; retry or delete.
+  search; inspect the event timeline and SMTP error; retry or delete. Messages
+  blocked by policy are marked `suppressed`.
+- **Security** — enroll or disable an authenticator, and revoke remembered
+  browsers. Authenticator secrets are encrypted with `APP_ENCRYPTION_KEY`.
+- **Email controls** — administrators can globally enable or pause user/API
+  delivery and each system email category. Console email verification cannot be
+  disabled until all verified console users have enrolled an authenticator.
 - **Support** — queue of contact requests; status and priority triage,
   assignment to self, internal/customer-visible notes, and resolution emails.
 - **Incidents** — open critical incidents, change severity/status, add
@@ -65,6 +80,11 @@ role or revoking `adminAccess` revokes all of that user's active sessions.
 ```
 POST   /api/console/auth/request-otp
 POST   /api/console/auth/verify-otp
+GET    /api/console/authenticator
+POST   /api/console/authenticator/setup
+POST   /api/console/authenticator/enable
+POST   /api/console/authenticator/disable
+DELETE /api/console/authenticator/devices
 GET    /api/console/session
 POST   /api/console/session/heartbeat
 POST   /api/console/session/logout
@@ -80,6 +100,8 @@ GET    /api/console/emails
 GET    /api/console/emails/:id
 POST   /api/console/emails/:id/retry
 DELETE /api/console/emails/:id
+GET    /api/console/email-delivery
+PATCH  /api/console/email-delivery
 
 GET    /api/console/tickets
 GET    /api/console/tickets/:id
@@ -123,7 +145,9 @@ npm run grant-admin -- person@example.com --role=admin
 
 ## Security controls
 
-- Password + OTP, generic responses to avoid account enumeration.
+- Password + email OTP or authenticator TOTP, password-bound challenges,
+  single-use TOTP counters, hashed remembered-device tokens, and generic auth
+  responses to avoid account enumeration.
 - Redis-backed limits on console auth, console API, contact, auth, IP, UA, and
   bots; repeated abuse creates temporary IP bans.
 - CSRF origin checks for cookie-authenticated mutations; bearer/console-token

@@ -347,6 +347,17 @@ INTERNAL_SERVER_SECRET=shared_secret_with_user_server
 HEALTH_PUBLIC_DETAILS=false
 ```
 
+### Console-managed outbound email policy
+
+The user server and SMTP service must use the same `MONGO_URI` database. Admins
+manage category switches in the console at `/console/email-settings`. The
+service reads the global policy when accepting a message and checks it again
+before SMTP delivery, so queued messages are marked `suppressed` if their
+category is disabled before delivery. A missing policy record keeps all
+categories enabled for backward compatibility; database read failures reject
+new enqueue requests and cause workers to retry rather than bypassing policy.
+The service caches successful policy reads for three seconds.
+
 **4. Generate Encryption Key:**
 
 ```bash

@@ -351,11 +351,11 @@ INTERNAL_SERVER_SECRET=shared_secret_with_email_server
 REDIS_URL=
 REDIS_URLS=
 
-# Administrative alerts and short-lived console sessions
+# Administrative alerts and console sessions
 ADMIN_ALERT_EMAILS=smtplitee@gmail.com
 CONSOLE_OTP_TTL_MS=300000
 CONSOLE_IDLE_MS=300000
-CONSOLE_ABSOLUTE_MS=900000
+CONSOLE_ABSOLUTE_MS=43200000
 ```
 
 **Console-managed Redis:** open `/console/redis` as an `admin` to inspect the
@@ -369,6 +369,26 @@ primary connection always wins. The email API reads the same list through
 `APP_ENCRYPTION_KEY`. Both servers fall back to `REDIS_URL` / `REDIS_URLS` and
 finally to in-process memory, so a missing or unreachable Redis never blocks an
 API request.
+
+**Console sessions and authenticator:** the console renews its five-minute idle
+window only while the browser is visible and the user has recently interacted.
+Protected API polling does not keep an idle session alive. The default absolute
+session limit is 12 hours; remove an older `CONSOLE_ABSOLUTE_MS=900000`
+deployment override or change it to `43200000` to allow a full work session.
+Open `/console/security` to enroll a TOTP authenticator. The shared secret is
+encrypted with `APP_ENCRYPTION_KEY`; opting to trust a browser stores only a
+SHA-256 token hash in MongoDB and sets a persistent HTTP-only cookie for 30
+days. Users can revoke all remembered browsers from the same page.
+
+**Outbound email controls:** administrators can open `/console/email-settings`
+to enable or pause user/API delivery and each system email category. Settings
+default to enabled and are stored in the shared MongoDB database. The SMTP
+service checks the policy when a message is enqueued and again before delivery;
+workers suppress messages that were queued before a category was disabled.
+Changes normally reach the service within a few seconds. Disabling account
+verification, password reset, email-change, or console verification can prevent
+account access; console verification is protected from being disabled until all
+verified console users have enrolled an authenticator.
 
 **4. Generate encryption key:**
 
