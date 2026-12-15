@@ -92,6 +92,45 @@ const userSchema = new mongoose.Schema(
         return `https://api.dicebear.com/7.x/identicon/svg?seed=${this._id}`;
       },
     },
+    role: {
+      type: String,
+      enum: ["user", "employee", "admin", "administrative"],
+      default: "user",
+      index: true,
+    },
+    adminAccess: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    lastLoginAt: {
+      type: Date,
+      default: null,
+    },
+    lastLoginIp: {
+      type: String,
+      default: "",
+    },
+    consoleOtpHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    consoleOtpExpires: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    consoleOtpAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
+    consoleOtpSentAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
   },
   { timestamps: true }
 );
