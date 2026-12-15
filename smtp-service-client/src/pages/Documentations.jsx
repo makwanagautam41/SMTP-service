@@ -32,10 +32,11 @@ import PageHeader from "@/components/site/page-header";
 import DocumentationSearch from "../components/DocumentationSearch";
 import ScrollSearchOverlay from "../components/ScrollSearchOverlay";
 import CodeBlock from "../components/CodeBlock";
-import { examples, documentationSections } from "../mockData/docsData";
+import { examples, documentationSections, deploymentEndpoints } from "../mockData/docsData";
 import { useRouteQuery } from "@/hooks/useRouteQueryParam";
 import { useScrollSpy } from "@/hooks/useScrollSpy";
 import { SMTP_API_BASE_URL } from "@/lib/api-client";
+import { PUBLIC_DEPLOYMENT } from "@/lib/public-config";
 
 const VALID_DOCS_LANGS = new Set(["curl", "node", "python", "browser", "php", "aspnet"]);
 
@@ -49,6 +50,8 @@ const SIDEBAR_ITEMS = [
   { id: "sse-events", icon: IconRadio, label: "Real-Time Events (SSE)" },
   { id: "examples", icon: IconCode, label: "Code Examples" },
   { id: "responses", icon: IconAlertCircle, label: "API Responses" },
+  { id: "deliverability", icon: IconSend, label: "Deliverability" },
+  { id: "security", icon: IconLock, label: "Security & Limits" },
   { id: "architecture", icon: IconServer, label: "System Architecture" },
 ];
 
@@ -210,6 +213,36 @@ const Documentations = () => {
                     </li>
                   ))}
                 </ul>
+              </div>
+
+              <div className="rounded-lg border border-border overflow-hidden">
+                <div className="px-4 py-3 border-b border-border bg-muted/40 flex items-center justify-between gap-3">
+                  <h3 className="text-sm font-semibold text-foreground">Live deployment endpoints</h3>
+                  <Badge variant="outline" className="font-mono text-[10px] uppercase">
+                    {PUBLIC_DEPLOYMENT.protocol} · {PUBLIC_DEPLOYMENT.apiHost || "local"}
+                  </Badge>
+                </div>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Endpoint</TableHead>
+                      <TableHead>URL</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {deploymentEndpoints.map((endpoint) => (
+                      <TableRow key={endpoint.label}>
+                        <TableCell className="align-top">
+                          <span className="text-sm font-medium text-foreground">{endpoint.label}</span>
+                          <p className="text-[11px] text-muted-foreground mt-0.5">{endpoint.description}</p>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs break-all text-muted-foreground">
+                          {endpoint.value}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               </div>
             </section>
 
@@ -566,6 +599,80 @@ data: {"id":"68ff93116cd6d04590c93716","status":"sent","time":"2026-12-09T10:30:
                   </TableBody>
                 </Table>
               </div>
+            </section>
+
+            {/* Deliverability */}
+            <section
+              id="deliverability"
+              className="scroll-mt-24 rounded-lg border border-border bg-card p-6 md:p-8 space-y-4"
+            >
+              <h2 className="text-xl md:text-2xl font-semibold tracking-tight flex items-center gap-2 text-foreground">
+                <IconSend className="size-5 text-muted-foreground" />
+                Deliverability & Spam Safety
+              </h2>
+              <p className="text-sm md:text-base leading-relaxed text-muted-foreground">
+                SMTPLite aligns every envelope and From header with the authenticated sender
+                mailbox, includes a plain-text alternative, and removes active HTML before
+                delivery. A per-message deliverability score is written to the server logs.
+              </p>
+              <ul className="space-y-2 text-sm text-muted-foreground">
+                {[
+                  "From, Sender, Reply-To, and envelope sender are normalized to the authenticated mailbox",
+                  "Scripts, iframes, forms, event handlers, and javascript: URLs are stripped from HTML",
+                  "Transactional mail opts into Auto-Submitted headers; bulk mail opts into List-Unsubscribe",
+                  "Message-ID uses the authenticated sender domain and Date is always set",
+                  "For best inbox placement use a custom domain with SPF, DKIM, and DMARC",
+                ].map((item) => (
+                  <li key={item} className="flex items-start gap-2">
+                    <IconCheck className="size-4 mt-0.5 text-foreground shrink-0" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            {/* Security */}
+            <section
+              id="security"
+              className="scroll-mt-24 rounded-lg border border-border bg-card p-6 md:p-8 space-y-4"
+            >
+              <h2 className="text-xl md:text-2xl font-semibold tracking-tight flex items-center gap-2 text-foreground">
+                <IconLock className="size-5 text-muted-foreground" />
+                Security & Rate Limits
+              </h2>
+              <p className="text-sm md:text-base leading-relaxed text-muted-foreground">
+                Both the email API and user API use Redis-backed sliding-window limiters. Email
+                sending is protected by an adaptive abuse engine instead of a low hard cap, so
+                legitimate high-volume senders are not throttled like attackers.
+              </p>
+              <div className="rounded-lg border border-border overflow-hidden">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Layer</TableHead>
+                      <TableHead>Protection</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {[
+                      ["IP / user-agent", "Sliding-window counters with temporary bans for sustained abuse"],
+                      ["Email API key", "Per-key request burst detection; legitimate volume remains uncapped by default"],
+                      ["Payload", "Replay detection, recipient burst scoring, header injection blocking, HTML sanitization"],
+                      ["Auth", "Login/OTP burst limits, failed-attempt IP bans, strong password hashing"],
+                      ["Console", "Password + one-time code, 5-minute IDLE, 15-minute absolute session, browser-close session loss"],
+                      ["Observability", "Every request, error, email event, console action, and health probe is timestamped in SystemLog"],
+                    ].map(([layer, protection]) => (
+                      <TableRow key={layer}>
+                        <TableCell className="text-xs font-medium text-foreground">{layer}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{protection}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              <p className="font-mono text-[11px] text-muted-foreground break-all">
+                Internal health endpoint: {PUBLIC_DEPLOYMENT.healthUrl}
+              </p>
             </section>
 
             {/* Architecture */}

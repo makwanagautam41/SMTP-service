@@ -132,14 +132,28 @@ pnpm install
 
 **3. Create `.env` file:**
 
+Copy `.env.example` and set values for your environment. The production client
+calls the VPS Docker services directly; Vercel remains a warm backup.
+
 ```env
-# User Management Server URL
-VITE_API_BASE_URL=http://localhost:4000/api
+# User API (VPS Docker, through the port-5000 gateway)
+VITE_API_BASE_URL=http://YOUR_VPS_IP:5000/user-api/api
 
-# Email Service Server URL
-VITE_SMTP_SERVER_API_BASE_URL=http://localhost:5000/api
+# Email API (VPS Docker, same gateway)
+VITE_SMTP_SERVER_API_BASE_URL=http://YOUR_VPS_IP:5000
 
+# Optional Vercel user API fallback when the VPS is unreachable
+VITE_API_BASE_URL_BACKUP=
+
+# Values rendered in the in-app documentation
+VITE_PUBLIC_API_HOST=YOUR_VPS_IP
+VITE_PUBLIC_USER_API_PORT=5000
+VITE_PUBLIC_SMTP_API_PORT=5000
+VITE_PUBLIC_SITE_URL=http://localhost:5173
 ```
+
+The docs page never hard-codes these addresses; it reads them from the Vite
+environment at build time.
 
 **4. Start development server:**
 

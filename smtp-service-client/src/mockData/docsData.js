@@ -10,13 +10,12 @@ import {
   IconServer,
   IconBolt,
 } from "@tabler/icons-react";
-
-const API_BASE_URL =
-  import.meta.env.VITE_SMTP_SERVER_API_BASE_URL || "http://localhost:5000";
+import { SMTP_API_BASE_URL } from "../lib/api-client";
+import { PUBLIC_DEPLOYMENT } from "../lib/public-config";
 
 export const examples = {
   curl: `# 1) Queue an email
-curl -X POST "${API_BASE_URL}/api/email/send" \\
+curl -X POST "${SMTP_API_BASE_URL}/api/email/send" \\
   -H "Content-Type: application/json" \\
   -H "x-api-key: YOUR_API_KEY" \\
   -d '{
@@ -26,9 +25,9 @@ curl -X POST "${API_BASE_URL}/api/email/send" \\
   }'
 
 # 2) Subscribe to real-time SSE status events
-curl -N "${API_BASE_URL}/api/email/events/<EMAIL_ID>?apiKey=YOUR_API_KEY"`,
+curl -N "${SMTP_API_BASE_URL}/api/email/events/<EMAIL_ID>?apiKey=YOUR_API_KEY"`,
 
-  template: `curl -X POST "${API_BASE_URL}/api/email/send" \\
+  template: `curl -X POST "${SMTP_API_BASE_URL}/api/email/send" \\
   -H "Content-Type: application/json" \\
   -H "x-api-key: YOUR_API_KEY" \\
   -d '{
@@ -50,7 +49,7 @@ curl -N "${API_BASE_URL}/api/email/events/<EMAIL_ID>?apiKey=YOUR_API_KEY"`,
   }
 }`,
 
-  node: `const API_URL = "${API_BASE_URL}";
+  node: `const API_URL = "${SMTP_API_BASE_URL}";
 const API_KEY = process.env.SMTPLITE_API_KEY;
 
 async function sendEmail() {
@@ -110,7 +109,7 @@ async function listenForUpdates(emailId) {
 })();`,
 
   browser: `async function sendAndTrackEmail() {
-  const res = await fetch("${API_BASE_URL}/api/email/send", {
+  const res = await fetch("${SMTP_API_BASE_URL}/api/email/send", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -124,7 +123,7 @@ async function listenForUpdates(emailId) {
   });
 
   const data = await res.json();
-  const url = \`${API_BASE_URL}/api/email/events/\${data.id}?apiKey=YOUR_API_KEY\`;
+  const url = \`${SMTP_API_BASE_URL}/api/email/events/\${data.id}?apiKey=YOUR_API_KEY\`;
   const es = new EventSource(url);
 
   es.onmessage = (e) => {
@@ -141,7 +140,7 @@ async function listenForUpdates(emailId) {
   python: `import json
 import requests
 
-API_URL = "${API_BASE_URL}"
+API_URL = "${SMTP_API_BASE_URL}"
 API_KEY = "YOUR_API_KEY"
 
 resp = requests.post(
@@ -174,7 +173,7 @@ with requests.get(
                 break`,
 
   php: `<?php
-$apiUrl = '${API_BASE_URL}/api/email/send';
+$apiUrl = '${SMTP_API_BASE_URL}/api/email/send';
 $apiKey = 'YOUR_API_KEY';
 
 $payload = json_encode([
@@ -208,7 +207,7 @@ using System.Threading.Tasks;
 class Program
 {
     private static readonly HttpClient client = new HttpClient();
-    private const string API_URL = "${API_BASE_URL}";
+    private const string API_URL = "${SMTP_API_BASE_URL}";
     private const string API_KEY = "YOUR_API_KEY";
 
     static async Task Main()
@@ -230,6 +229,29 @@ class Program
 }`,
 };
 
+export const deploymentEndpoints = [
+  {
+    label: "Email API",
+    value: PUBLIC_DEPLOYMENT.smtpApiBaseUrl,
+    description: "Send, status, and SSE endpoints",
+  },
+  {
+    label: "User API",
+    value: PUBLIC_DEPLOYMENT.userApiBaseUrl,
+    description: "Authentication, dashboard, support, and console",
+  },
+  {
+    label: "Health check",
+    value: PUBLIC_DEPLOYMENT.healthUrl,
+    description: "Detailed health requires x-internal-secret",
+  },
+  {
+    label: "API host",
+    value: `${PUBLIC_DEPLOYMENT.apiHost}${PUBLIC_DEPLOYMENT.smtpApiPort ? `:${PUBLIC_DEPLOYMENT.smtpApiPort}` : ""}`,
+    description: "Deployment target configured through Vite environment variables",
+  },
+];
+
 export const documentationSections = [
   {
     id: "overview",
@@ -242,6 +264,7 @@ export const documentationSections = [
       "Simple REST API with raw HTML or templateId JSON payloads",
       "Per-key binding to isolated AES-256-GCM encrypted App Credentials",
       "Real-time delivery telemetry via polling or SSE",
+      `Current deployment endpoint: ${PUBLIC_DEPLOYMENT.smtpApiBaseUrl}`,
     ],
   },
   {
@@ -272,7 +295,7 @@ export const documentationSections = [
     id: "send",
     title: "Send Email API",
     icon: IconSend,
-    description: `POST ${API_BASE_URL}/api/email/send`,
+    description: `POST ${SMTP_API_BASE_URL}/api/email/send`,
     content: [
       "Required headers: Content-Type (application/json) and x-api-key",
       "Payload supports to, subject, html, text, or templateId + variables",
@@ -283,7 +306,7 @@ export const documentationSections = [
     id: "template-sending",
     title: "Template Sending",
     icon: IconFileText,
-    description: `POST ${API_BASE_URL}/api/email/send with templateId`,
+    description: `POST ${SMTP_API_BASE_URL}/api/email/send with templateId`,
     content: [
       "Author HTML layouts with {{variable}} placeholders in the Template Builder",
       "Reference templates by immutable UUID templateId",
@@ -294,7 +317,7 @@ export const documentationSections = [
     id: "tracking",
     title: "Status Polling",
     icon: IconBolt,
-    description: `GET ${API_BASE_URL}/api/email/status/:id`,
+    description: `GET ${SMTP_API_BASE_URL}/api/email/status/:id`,
     content: [
       "Poll the status endpoint with the queued email ID returned from /send",
       "Statuses transition through pending -> sending -> sent or failed",
@@ -305,7 +328,7 @@ export const documentationSections = [
     id: "sse-events",
     title: "Real-Time Events (SSE)",
     icon: IconRadio,
-    description: `GET ${API_BASE_URL}/api/email/events/:id`,
+    description: `GET ${SMTP_API_BASE_URL}/api/email/events/:id`,
     content: [
       "Subscribe to Server-Sent Events without polling loops",
       "Pass x-api-key header (or ?apiKey= for browser EventSource)",
@@ -316,11 +339,18 @@ export const documentationSections = [
     id: "examples",
     title: "Code Examples",
     icon: IconCode,
-    description: "Production examples across cURL, Node.js, Browser, Python, PHP, and C#.",
+    description:
+      "Production examples across cURL, Node.js, Browser, Python, PHP, and C#.",
     subsections: [
-      { title: "cURL & SSE", content: "Queue email and stream status via curl -N" },
+      {
+        title: "cURL & SSE",
+        content: "Queue email and stream status via curl -N",
+      },
       { title: "Node.js", content: "Native fetch streaming SSE client" },
-      { title: "Python", content: "Requests JSON send and stream=True SSE listener" },
+      {
+        title: "Python",
+        content: "Requests JSON send and stream=True SSE listener",
+      },
       { title: "PHP & .NET", content: "Server-side REST integration snippets" },
     ],
   },
@@ -337,10 +367,39 @@ export const documentationSections = [
     ],
   },
   {
+    id: "deliverability",
+    title: "Deliverability & Spam Safety",
+    icon: IconServer,
+    description:
+      "Every message is sent from the authenticated mailbox, with a plain-text alternative, aligned Message-ID, and sanitized HTML.",
+    content: [
+      "The From header always matches the authenticated SMTP account, preventing DMARC misalignment",
+      "HTML is sanitized to remove scripts, iframes, forms, and javascript: URLs before delivery",
+      "Transactional messages include Auto-Submitted headers; bulk sends opt into List-Unsubscribe",
+      "A deliverability score is logged for each send so high-risk content can be reviewed",
+      "Use a domain with SPF, DKIM, and DMARC for the best inbox placement",
+    ],
+  },
+  {
+    id: "security",
+    title: "Security & Rate Limits",
+    icon: IconLock,
+    description:
+      "Redis-backed abuse controls protect both servers without hard-capping legitimate sending volume.",
+    content: [
+      "Per-IP, per-user-agent, per-bot, and per-API-key sliding-window limits",
+      "Adaptive abuse engine scores payloads, replays, recipient bursts, and auth failures",
+      "Scanner user-agents are blocked and repeat offenders are banned temporarily",
+      "All backend requests, errors, email events, and console actions are written to SystemLog with timestamps",
+      `Health endpoint: ${PUBLIC_DEPLOYMENT.healthUrl}`,
+    ],
+  },
+  {
     id: "architecture",
     title: "System Architecture",
     icon: IconServer,
-    description: "How requests flow through API validation, MongoDB queue, MX verification, and SMTP workers.",
+    description:
+      "How requests flow through API validation, MongoDB queue, MX verification, and SMTP workers.",
     content: [
       "API layer validates key ownership and persists queue document",
       "Worker claims pending jobs in atomic findOneAndUpdate batches",
