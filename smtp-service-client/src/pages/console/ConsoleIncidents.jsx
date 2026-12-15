@@ -321,16 +321,82 @@ export default function ConsoleIncidents() {
                 <p className="whitespace-pre-wrap text-xs leading-relaxed">{selected.summary}</p>
 
                 {canManage && (
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <Label className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                        Status
-                      </Label>
-                      <Select
-                        value={selected.status}
-                        onValueChange={(value) =>
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <Label className="text-[10px] uppercase tracking-widest text-muted-foreground">
+                          Status
+                        </Label>
+                        <Select
+                          value={selected.status}
+                          onValueChange={(value) =>
+                            updateIncident.mutate(
+                              { id: selected._id, payload: { status: value } },
+                              {
+                                onSuccess: (result) =>
+                                  setSelected((current) => ({
+                                    ...current,
+                                    ...result.incident,
+                                  })),
+                              },
+                            )
+                          }
+                        >
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {STATUSES.map((value) => (
+                              <SelectItem key={value} value={value}>
+                                {value}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[10px] uppercase tracking-widest text-muted-foreground">
+                          Severity
+                        </Label>
+                        <Select
+                          value={selected.severity}
+                          onValueChange={(value) =>
+                            updateIncident.mutate(
+                              { id: selected._id, payload: { severity: value } },
+                              {
+                                onSuccess: (result) =>
+                                  setSelected((current) => ({
+                                    ...current,
+                                    ...result.incident,
+                                  })),
+                              },
+                            )
+                          }
+                        >
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {SEVERITIES.map((value) => (
+                              <SelectItem key={value} value={value}>
+                                {value}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    {selected.status !== "resolved" && (
+                      <Button
+                        variant="outline"
+                        className="w-full"
+                        disabled={updateIncident.isPending}
+                        onClick={() =>
                           updateIncident.mutate(
-                            { id: selected._id, payload: { status: value } },
+                            {
+                              id: selected._id,
+                              payload: { status: "resolved" },
+                            },
                             {
                               onSuccess: (result) =>
                                 setSelected((current) => ({
@@ -341,50 +407,16 @@ export default function ConsoleIncidents() {
                           )
                         }
                       >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {STATUSES.map((value) => (
-                            <SelectItem key={value} value={value}>
-                              {value}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                        Severity
-                      </Label>
-                      <Select
-                        value={selected.severity}
-                        onValueChange={(value) =>
-                          updateIncident.mutate(
-                            { id: selected._id, payload: { severity: value } },
-                            {
-                              onSuccess: (result) =>
-                                setSelected((current) => ({
-                                  ...current,
-                                  ...result.incident,
-                                })),
-                            },
-                          )
-                        }
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {SEVERITIES.map((value) => (
-                            <SelectItem key={value} value={value}>
-                              {value}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
+                        {updateIncident.isPending ? "Saving…" : "Mark as resolved"}
+                      </Button>
+                    )}
+                  </>
+                )}
+                {selected.resolvedAt && (
+                  <p className="text-xs text-muted-foreground">
+                    Resolved {formatDate(selected.resolvedAt)}
+                    {selected.resolvedByEmail ? ` by ${selected.resolvedByEmail}` : ""}
+                  </p>
                 )}
 
                 <Separator />

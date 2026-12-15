@@ -126,6 +126,18 @@ export function useConsoleLogsQuery(params) {
   });
 }
 
+export function useConsoleResolveLogMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, resolutionNote }) => consoleEndpoints.resolveLog(id, resolutionNote),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.console.logs() });
+      qc.invalidateQueries({ queryKey: queryKeys.console.overview() });
+      toast.success("Error marked resolved");
+    },
+  });
+}
+
 export function useConsoleUsersQuery(params) {
   const clean = cleanParams(params);
   return useQuery({

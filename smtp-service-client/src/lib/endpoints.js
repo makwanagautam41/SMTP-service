@@ -102,6 +102,8 @@ export const consoleEndpoints = {
   overview: () => apiClient.get("/console/overview"),
   health: () => apiClient.get("/console/health"),
   logs: (params = {}) => apiClient.get(`/console/logs?${new URLSearchParams(params).toString()}`),
+  resolveLog: (id, resolutionNote) =>
+    apiClient.post(`/console/logs/${id}/resolve`, { resolutionNote }),
   users: (params = {}) => apiClient.get(`/console/users?${new URLSearchParams(params).toString()}`),
   user: (id) => apiClient.get(`/console/users/${id}`),
   updateUserAccess: (id, payload) => apiClient.patch(`/console/users/${id}/access`, payload),

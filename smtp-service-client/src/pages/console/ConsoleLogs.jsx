@@ -11,6 +11,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
 import {
   Sheet,
   SheetContent,
@@ -36,7 +38,10 @@ import {
 import PageHeader from "@/components/site/page-header";
 import StatusPill from "@/components/console/status-pill";
 import { EmptyState, ErrorState, ListSkeleton } from "@/components/shared/StateViews";
-import { useConsoleLogsQuery } from "@/hooks/useConsoleQueries";
+import {
+  useConsoleLogsQuery,
+  useConsoleResolveLogMutation,
+} from "@/hooks/useConsoleQueries";
 import { formatDate, formatNumber } from "@/components/console/format";
 
 const LEVELS = ["all", "critical", "error", "warn", "info", "debug"];
@@ -47,6 +52,7 @@ export default function ConsoleLogs() {
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [selected, setSelected] = useState(null);
+  const [resolutionNote, setResolutionNote] = useState("");
   const [page, setPage] = useState(1);
 
   const level = searchParams.get("level") || "all";
@@ -81,6 +87,7 @@ export default function ConsoleLogs() {
 
   const { data, isLoading, isError, error, refetch, isFetching } =
     useConsoleLogsQuery(params);
+  const resolveLog = useConsoleResolveLogMutation();
 
   const submitSearch = (event) => {
     event.preventDefault();
@@ -261,7 +268,10 @@ export default function ConsoleLogs() {
                         {formatDate(log.timestamp)}
                       </TableCell>
                       <TableCell>
-                        <StatusPill value={log.level} />
+                        <div className="flex flex-wrap items-center gap-1">
+                          <StatusPill value={log.level} />
+                          {log.resolvedAt && <Badge variant="outline">Resolved</Badge>}
+                        </div>
                       </TableCell>
                       <TableCell className="max-w-[420px]">
                         <p className="truncate text-xs">{log.message}</p>
@@ -286,7 +296,10 @@ export default function ConsoleLogs() {
                           variant="ghost"
                           size="sm"
                           className="h-7 px-2 text-[11px]"
-                          onClick={() => setSelected(log)}
+                          onClick={() => {
+                            setResolutionNote("");
+                            setSelected(log);
+                          }}
                         >
                           View
                         </Button>
@@ -324,7 +337,15 @@ export default function ConsoleLogs() {
         )}
       </div>
 
-      <Sheet open={Boolean(selected)} onOpenChange={(open) => !open && setSelected(null)}>
+      <Sheet
+        open={Boolean(selected)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSelected(null);
+            setResolutionNote("");
+          }
+        }}
+      >
         <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
           {selected && (
             <>
@@ -392,6 +413,61 @@ export default function ConsoleLogs() {
                       {selected.userAgent}
                     </p>
                   </div>
+                )}
+
+                {["error", "critical"].includes(selected.level) && (
+                  <section className="space-y-2 rounded-md border border-border p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-medium">Resolution</h3>
+                      {selected.resolvedAt && <Badge variant="outline">Resolved</Badge>}
+                    </div>
+                    {selected.resolvedAt ? (
+                      <>
+                        <p className="text-xs text-muted-foreground">
+                          Marked resolved {formatDate(selected.resolvedAt)}
+                          {selected.resolvedByEmail ? ` by ${selected.resolvedByEmail}` : ""}
+                        </p>
+                        {selected.resolutionNote && (
+                          <p className="whitespace-pre-wrap text-xs leading-relaxed">
+                            {selected.resolutionNote}
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <Label htmlFor="log-resolution-note">Resolution note (optional)</Label>
+                        <Textarea
+                          id="log-resolution-note"
+                          value={resolutionNote}
+                          onChange={(event) => setResolutionNote(event.target.value)}
+                          rows={3}
+                          maxLength={2000}
+                          placeholder="Describe what fixed or mitigated this error."
+                        />
+                        <Button
+                          size="sm"
+                          className="w-full"
+                          disabled={resolveLog.isPending}
+                          onClick={() =>
+                            resolveLog.mutate(
+                              {
+                                id: selected._id,
+                                resolutionNote: resolutionNote.trim(),
+                              },
+                              {
+                                onSuccess: (result) => {
+                                  setSelected(result.log);
+                                  setResolutionNote("");
+                                },
+                              },
+                            )
+                          }
+                        >
+                          {resolveLog.isPending ? "Saving…" : "Mark as resolved"}
+                        </Button>
+                      </>
+                    )}
+                  </section>
                 )}
               </div>
             </>
