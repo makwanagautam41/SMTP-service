@@ -325,6 +325,21 @@ JWT_SECRET="jwtsecretkey"
 NODE_ENV=development
 
 APP_ENCRYPTION_KEY=your_app_encryption_key
+
+# Redis is shared with the user server over the internal Docker network.
+# Leave empty locally to use the in-memory rate-limit fallback.
+REDIS_URL=
+
+# Generous rate limits and abuse-engine volume threshold
+EMAIL_IP_RATE_LIMIT=1200
+EMAIL_BURST_RATE_LIMIT=240
+EMAIL_KEY_RATE_LIMIT=3000
+EMAIL_STATUS_RATE_LIMIT=300
+EMAIL_ABUSE_VOLUME_LIMIT=5000
+
+# Internal health details for the admin console
+INTERNAL_SERVER_SECRET=shared_secret_with_user_server
+HEALTH_PUBLIC_DETAILS=false
 ```
 
 **4. Generate Encryption Key:**
@@ -630,7 +645,12 @@ docker compose ps
 docker compose logs -f smtp-server
 ```
 
-The API is available on port `HOST_PORT` (default `5000`). MongoDB runs outside Docker and is not exposed by this Compose file.
+The gateway is available on port `HOST_PORT` (default `5000`). It routes
+`/user-api/*` to the user API and everything else to this email API. The Compose
+file joins the named Docker network `smtplite`, where the user-server stack runs
+a private Redis instance. Set `REDIS_URL=redis://redis:6379` in this server's
+`.env` so both services share rate-limit state. MongoDB runs outside Docker and
+is not exposed by this Compose file.
 
 ---
 
