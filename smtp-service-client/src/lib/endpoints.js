@@ -75,3 +75,47 @@ export const dashboardEndpoints = {
   getPreferences: () => apiClient.get("/users/dashboard/preferences"),
   updatePreferences: (payload) => apiClient.patch("/users/dashboard/preferences", payload),
 };
+
+export const supportEndpoints = {
+  contact: (payload) => apiClient.post("/support/contact", payload),
+  myTickets: ({ page = 1, limit = 20, status = "all" } = {}) => {
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: String(limit),
+      status: String(status),
+    });
+    return apiClient.get(`/support/my-tickets?${params.toString()}`);
+  },
+  myTicket: (id) => apiClient.get(`/support/my-tickets/${id}`),
+  reply: (id, body) => apiClient.post(`/support/my-tickets/${id}/reply`, { body }),
+  myIssues: () => apiClient.get("/support/my-issues"),
+  publicIncidents: () => apiClient.get("/support/incidents"),
+};
+
+export const consoleEndpoints = {
+  requestOtp: (payload) => apiClient.post("/console/auth/request-otp", payload),
+  verifyOtp: (payload) => apiClient.post("/console/auth/verify-otp", payload),
+  session: () => apiClient.get("/console/session"),
+  heartbeat: () => apiClient.post("/console/session/heartbeat"),
+  logout: () => apiClient.post("/console/session/logout"),
+  overview: () => apiClient.get("/console/overview"),
+  health: () => apiClient.get("/console/health"),
+  logs: (params = {}) => apiClient.get(`/console/logs?${new URLSearchParams(params).toString()}`),
+  users: (params = {}) => apiClient.get(`/console/users?${new URLSearchParams(params).toString()}`),
+  user: (id) => apiClient.get(`/console/users/${id}`),
+  updateUserAccess: (id, payload) => apiClient.patch(`/console/users/${id}/access`, payload),
+  emails: (params = {}) => apiClient.get(`/console/emails?${new URLSearchParams(params).toString()}`),
+  email: (id) => apiClient.get(`/console/emails/${id}`),
+  retryEmail: (id) => apiClient.post(`/console/emails/${id}/retry`),
+  deleteEmail: (id) => apiClient.delete(`/console/emails/${id}`),
+  tickets: (params = {}) => apiClient.get(`/console/tickets?${new URLSearchParams(params).toString()}`),
+  ticket: (id) => apiClient.get(`/console/tickets/${id}`),
+  updateTicket: (id, payload) => apiClient.patch(`/console/tickets/${id}`, payload),
+  addTicketNote: (id, payload) => apiClient.post(`/console/tickets/${id}/notes`, payload),
+  resolveTicket: (id, resolution) =>
+    apiClient.post(`/console/tickets/${id}/resolve`, { resolution }),
+  incidents: (params = {}) => apiClient.get(`/console/incidents?${new URLSearchParams(params).toString()}`),
+  createIncident: (payload) => apiClient.post("/console/incidents", payload),
+  updateIncident: (id, payload) => apiClient.patch(`/console/incidents/${id}`, payload),
+  addIncidentNote: (id, payload) => apiClient.post(`/console/incidents/${id}/notes`, payload),
+};

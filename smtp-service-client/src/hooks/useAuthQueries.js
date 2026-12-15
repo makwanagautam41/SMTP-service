@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { authEndpoints } from "@/lib/endpoints";
 import { CACHE_TIMES } from "@/lib/query-client";
 import { queryKeys } from "@/lib/query-keys";
+import { setAuthToken, clearAuthToken, clearConsoleToken } from "@/lib/api-client";
 import { useAuthStore } from "@/stores/useAuthStore";
 
 export function useSessionQuery() {
@@ -40,6 +41,7 @@ export function useLoginMutation() {
   return useMutation({
     mutationFn: ({ email, password }) => authEndpoints.login({ email, password }),
     onSuccess: async (data) => {
+      if (data?.token) setAuthToken(data.token);
       let profile = data?.user && data.user._id ? data.user : null;
       if (!profile) {
         profile = await qc.fetchQuery({
@@ -73,6 +75,8 @@ export function useLogoutMutation() {
   return useMutation({
     mutationFn: authEndpoints.logout,
     onSuccess: async () => {
+      clearAuthToken();
+      clearConsoleToken();
       clearUser();
       await qc.cancelQueries();
       qc.setQueryData(queryKeys.auth.me(), null);

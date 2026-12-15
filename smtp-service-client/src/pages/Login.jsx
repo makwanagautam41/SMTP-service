@@ -21,23 +21,9 @@ export default function Login() {
 
   if (user) return <Navigate to={redirectPath} replace />;
 
-  const validatePassword = (pwd) => {
-    if (pwd.length < 8) return "Password must be at least 8 characters";
-    if (!/[A-Z]/.test(pwd)) return "Password must contain at least one uppercase letter";
-    if (!/[a-z]/.test(pwd)) return "Password must contain at least one lowercase letter";
-    if (!/[0-9]/.test(pwd)) return "Password must contain at least one number";
-    if (!/[^A-Za-z0-9]/.test(pwd)) return "Password must contain at least one special character";
-    return null;
-  };
-
   const onSubmit = async (e) => {
     e.preventDefault();
     setError("");
-    const pwdError = validatePassword(password);
-    if (pwdError) {
-      setError(pwdError);
-      return;
-    }
     try {
       await loginMutation.mutateAsync({ email: email.trim().toLowerCase(), password });
       navigate(redirectPath, { replace: true });
