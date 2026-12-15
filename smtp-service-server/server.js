@@ -7,6 +7,7 @@ import mongoose from "mongoose";
 import os from "os";
 import { connectDB } from "./config/db.js";
 import emailRoutes from "./routes/emailRoutes.js";
+import internalArchiveRoutes from "./routes/internalArchiveRoutes.js";
 import { getWorker } from "./workers/worker.js";
 import "./models/User.js";
 import AppCredential from "./models/AppCredential.js";
@@ -203,6 +204,7 @@ app.use(`${API_PREFIX}/email`, botLimiter);
 app.use(`${API_PREFIX}/email/status`, statusLimiter);
 app.use(`${API_PREFIX}/email/events`, statusLimiter);
 
+app.use(`${API_PREFIX}/internal/archive`, internalArchiveRoutes);
 app.use(`${API_PREFIX}/email`, emailRoutes);
 app.use(`${API_PREFIX}/email`, emailEventsRoutes);
 

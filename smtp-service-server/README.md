@@ -158,7 +158,8 @@ Handles two types of requests:
 **GET `/api/email/status/:id`**
 - Returns current status of specific email
 - Used for polling by clients
-- No authentication required for status checks
+- Requires an API key or internal server secret
+- API-key clients may pass `?includeArchive=true` to look up older archived status records.
 
 **GET `/api/email/emails?limit=50`**
 - Returns recent email logs
@@ -198,6 +199,34 @@ The heart of the email processing system.
 **Credential Management:**
 - Public emails: Uses system SMTP (env variables)
 - User emails: Loads and decrypts user credentials
+
+### Manual historical data archive
+
+The administrative console has a **Data archive** section restricted to the
+`administrative` role. Archive database URLs are AES-256-GCM encrypted with
+`APP_ENCRYPTION_KEY`; URLs are masked in console responses. The service server
+must run as a long-lived VPS process with `VPS=true`. The console backend
+forwards only signed internal requests to that VPS, so archive jobs never run
+inside a Vercel function.
+
+To include the user-server database, configure `USER_SERVER_MONGO_URI` on the
+SMTP VPS with read/write privileges. Use a least-privilege account limited to
+the application collections. This URI is an environment secret and is not
+stored in the archive UI.
+
+There is no scheduled archive task. An administrator selects a destination,
+cutoff date, and datasets, previews eligible counts, and confirms the move.
+Only sent/suppressed emails and routine or resolved logs older than the cutoff
+are eligible; active email deliveries and unresolved errors/critical logs stay
+in the primary database. The VPS copies bounded batches, verifies stored
+checksums, and deletes only records whose source version has not changed.
+Failed or interrupted jobs retain unverified source records and can be resumed
+manually.
+
+Archived records remain read-only and available to the console. Email status
+clients may explicitly request an archive lookup by adding
+`includeArchive=true` to `/api/email/status` or `/api/email/status/:id`.
+The authenticated user scope is retained for API-key requests.
 - Caches transporters for 10 minutes
 
 **Retry Logic:**
