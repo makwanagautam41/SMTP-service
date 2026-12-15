@@ -54,6 +54,14 @@ function withTimeout(promise, ms, label) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
+function redisErrorMessage(error) {
+  const message = String(error?.message || error || "Redis unavailable");
+  if (/wrong version number/i.test(message)) {
+    return "TLS handshake failed: the Redis endpoint did not speak TLS. Verify TLS is enabled and use the provider's TLS port. Keep rediss:// for hosted TLS Redis; use redis:// only for trusted private TCP endpoints.";
+  }
+  return message;
+}
+
 function parseRedisUrl(url) {
   const parsed = new URL(String(url));
   if (!["redis:", "rediss:"].includes(parsed.protocol)) {
@@ -178,7 +186,7 @@ async function refreshConfigs(force = false) {
 }
 
 function markUnavailable(err) {
-  lastError = String(err?.message || err || "Redis unavailable");
+  lastError = redisErrorMessage(err);
   failedAt = Date.now();
   ready = false;
   const current = client;
@@ -233,7 +241,7 @@ async function connectBest() {
       failedAt = 0;
       return client;
     } catch (err) {
-      lastError = `${config.name}: ${err.message}`;
+      lastError = `${config.name}: ${redisErrorMessage(err)}`;
       try {
         candidate?.destroy();
       } catch {
@@ -420,7 +428,7 @@ export async function testRedisConnection(url) {
     return {
       ok: false,
       latencyMs: Date.now() - started,
-      message: err.message,
+      message: redisErrorMessage(err),
     };
   } finally {
     try {
