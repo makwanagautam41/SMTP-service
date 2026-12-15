@@ -13,11 +13,16 @@ import {
   testArchiveConnectionController,
   updateArchiveConnectionController,
 } from "../controllers/dataArchiveController.js";
-import { requireInternalSecret } from "../middleware/internalSecretAuth.js";
+import { internalSecretAuth } from "../middleware/internalSecretAuth.js";
 
 const router = express.Router();
 
-router.use(requireInternalSecret);
+router.use((req, res, next) => {
+  if (!internalSecretAuth(req)) {
+    return res.status(403).json({ success: false, message: "Forbidden" });
+  }
+  return next();
+});
 router.get("/status", getArchiveStatusController);
 router.get("/connections", listArchiveConnectionsController);
 router.post("/connections", createArchiveConnectionController);
