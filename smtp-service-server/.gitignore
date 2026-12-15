@@ -4,4 +4,5 @@ infra/*
 deployment/*
 !deployment/docker-compose.yml
 !deployment/.env.example
+!deployment/nginx.conf
 temp

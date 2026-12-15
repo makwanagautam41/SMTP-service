@@ -4,3 +4,4 @@ npm-debug.log*
 .env
 .env.*
 deployment/.env
+vercel.json
