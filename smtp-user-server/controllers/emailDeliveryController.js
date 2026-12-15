@@ -5,7 +5,7 @@ import { writeSystemLog } from "../utils/systemLog.js";
 import {
   EMAIL_DELIVERY_POLICY_TYPES,
   isEmailDeliveryPolicyType,
-} from "../../shared/email-delivery-policy.mjs";
+} from "../utils/emailDeliveryPolicy.js";
 
 function formatPolicy(policy) {
   return Object.fromEntries(
