@@ -20,6 +20,7 @@ import { bumpSupportTicketCacheVersion } from "../utils/supportTicketCache.js";
 import { escapeHtml } from "../utils/escapeHtml.js";
 import { notifyAdministrators } from "../utils/notifications.js";
 import { decrypt, encrypt } from "../utils/encryption.util.js";
+import { requestSmtpArchive } from "../utils/archiveServiceClient.js";
 import {
   generateTotpSecret,
   verifyTotp,
@@ -59,6 +60,31 @@ function dateRange(query) {
     range.$lte = to;
   }
   return Object.keys(range).length ? range : null;
+}
+
+function archiveSearchPath(dataset, query, limit) {
+  const params = new URLSearchParams({ dataset, limit: String(limit) });
+  for (const key of [
+    "status",
+    "level",
+    "category",
+    "service",
+    "requestId",
+    "search",
+    "userId",
+    "scope",
+    "from",
+    "to",
+  ]) {
+    if (query[key] && query[key] !== "all") {
+      if (key === "to" && /^\d{4}-\d{2}-\d{2}$/.test(String(query[key]))) {
+        params.set(key, `${query[key]}T23:59:59.999Z`);
+      } else {
+        params.set(key, String(query[key]));
+      }
+    }
+  }
+  return `/records?${params.toString()}`;
 }
 
 function formatConsoleUser(user) {
@@ -1015,6 +1041,7 @@ export const getConsoleOverview = async (_req, res) => {
 export const getConsoleLogs = async (req, res) => {
   try {
     const { page, limit, skip } = pagination(req.query);
+    const includeArchive = req.query.includeArchive === "true";
     const filter = {};
     if (req.query.level && req.query.level !== "all") filter.level = req.query.level;
     if (req.query.category && req.query.category !== "all") filter.category = req.query.category;
@@ -1027,12 +1054,46 @@ export const getConsoleLogs = async (req, res) => {
     const range = dateRange(req.query);
     if (range) filter.timestamp = range;
 
-    const [items, total, levels, categories] = await Promise.all([
-      SystemLog.find(filter).sort({ timestamp: -1 }).skip(skip).limit(limit).lean(),
+    const archiveDatasets =
+      req.query.service === "smtp-user-server"
+        ? ["user_system_logs"]
+        : req.query.service === "smtp-service-server"
+          ? ["service_system_logs"]
+          : ["user_system_logs", "service_system_logs"];
+    const archiveRequests = includeArchive
+      ? Promise.all(
+          archiveDatasets.map(async (dataset) => {
+            const payload = await requestSmtpArchive({
+              path: archiveSearchPath(dataset, req.query, skip + limit),
+              timeoutMs: 12000,
+            });
+            return payload;
+          }),
+        )
+      : Promise.resolve([]);
+
+    const [databaseItems, databaseTotal, levels, categories, archiveResults] = await Promise.all([
+      SystemLog.find(filter)
+        .sort({ timestamp: -1 })
+        .skip(includeArchive ? 0 : skip)
+        .limit(includeArchive ? skip + limit : limit)
+        .lean(),
       SystemLog.countDocuments(filter),
       SystemLog.distinct("level"),
       SystemLog.distinct("category"),
+      archiveRequests,
     ]);
+    const archivedItems = archiveResults.flatMap((result) =>
+      (result.items || []).map((item) => ({ ...item, _archived: true })),
+    );
+    const items = includeArchive
+      ? [...databaseItems, ...archivedItems]
+          .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
+          .slice(skip, skip + limit)
+      : databaseItems;
+    const total =
+      databaseTotal +
+      archiveResults.reduce((count, result) => count + (Number(result.total) || 0), 0);
 
     return res.json({
       success: true,
@@ -1267,6 +1328,7 @@ export const updateConsoleUserAccess = async (req, res) => {
 export const getConsoleEmails = async (req, res) => {
   try {
     const { page, limit, skip } = pagination(req.query);
+    const includeArchive = req.query.includeArchive === "true";
     const filter = {};
     if (req.query.status && req.query.status !== "all") filter.status = req.query.status;
     if (req.query.scope === "system") {
@@ -1287,11 +1349,38 @@ export const getConsoleEmails = async (req, res) => {
     const range = dateRange(req.query);
     if (range) filter.createdAt = range;
 
-    const [items, total, statusRows] = await Promise.all([
-      Email.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    const archivedDatasets = ["user_emails", "service_emails"];
+    const archiveRequests = includeArchive
+      ? Promise.all(
+          archivedDatasets.map(async (dataset) =>
+            requestSmtpArchive({
+              path: archiveSearchPath(dataset, req.query, skip + limit),
+              timeoutMs: 12000,
+            }),
+          ),
+        )
+      : Promise.resolve([]);
+    const [databaseItems, databaseTotal, statusRows, archiveResults] = await Promise.all([
+      Email.find(filter)
+        .sort({ createdAt: -1 })
+        .skip(includeArchive ? 0 : skip)
+        .limit(includeArchive ? skip + limit : limit)
+        .lean(),
       Email.countDocuments(filter),
       Email.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
+      archiveRequests,
     ]);
+    const archivedItems = archiveResults.flatMap((result) =>
+      (result.items || []).map((item) => ({ ...item, _archived: true })),
+    );
+    const items = includeArchive
+      ? [...databaseItems, ...archivedItems]
+          .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+          .slice(skip, skip + limit)
+      : databaseItems;
+    const total =
+      databaseTotal +
+      archiveResults.reduce((count, result) => count + (Number(result.total) || 0), 0);
 
     const userIds = [...new Set(items.map((item) => (item.user ? String(item.user) : "")).filter(Boolean))];
     const users = userIds.length
@@ -1317,7 +1406,28 @@ export const getConsoleEmails = async (req, res) => {
 
 export const getConsoleEmail = async (req, res) => {
   try {
-    const email = await Email.findById(req.params.id).lean();
+    let email = await Email.findById(req.params.id).lean();
+    if (!email && req.query.includeArchive === "true") {
+      const archivedRecords = await Promise.all(
+        ["user_emails", "service_emails"].map((dataset) =>
+          requestSmtpArchive({
+            path: `/records?${new URLSearchParams({
+              dataset,
+              id: req.params.id,
+              limit: "1",
+            }).toString()}`,
+            timeoutMs: 12000,
+          }),
+        ),
+      );
+      const archivedEmail = archivedRecords
+        .flatMap((result) => result.items || [])
+        .sort(
+          (a, b) =>
+            new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime(),
+        )[0];
+      email = archivedEmail ? { ...archivedEmail, _archived: true } : null;
+    }
     if (!email) return res.status(404).json({ success: false, message: "Email not found" });
     const user = email.user ? await User.findById(email.user).select("name email role").lean() : null;
     return res.json({ success: true, email: { ...email, user } });

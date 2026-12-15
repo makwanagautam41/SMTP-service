@@ -38,6 +38,11 @@ export const queryKeys = {
     session: () => [...queryKeys.console.all, "session"],
     authenticator: () => [...queryKeys.console.all, "authenticator"],
     emailDelivery: () => [...queryKeys.console.all, "email-delivery"],
+    dataArchive: () => [...queryKeys.console.all, "data-archive"],
+    dataArchiveConnections: () => [...queryKeys.console.all, "data-archive", "connections"],
+    dataArchiveJobs: () => [...queryKeys.console.all, "data-archive", "jobs"],
+    dataArchiveRecords: (params = {}) =>
+      [...queryKeys.console.all, "data-archive", "records", params],
     overview: () => [...queryKeys.console.all, "overview"],
     health: () => [...queryKeys.console.all, "health"],
     logs: (params = {}) => [...queryKeys.console.all, "logs", params],

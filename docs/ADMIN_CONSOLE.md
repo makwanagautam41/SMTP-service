@@ -11,7 +11,7 @@ with both `adminAccess: true` and a console role.
 | `user` | none |
 | `employee` | overview, email logs, support queue, incidents, system logs, health |
 | `admin` | employee pages plus user directory, ticket assignment/resolution, email retry, incident management, email delivery policy |
-| `administrative` | admin pages plus changing another account's role and console access, deleting email logs |
+| `administrative` | admin pages plus changing another account's role and console access, deleting email logs, and managing/moving archived data |
 
 Role and `adminAccess` are stored on the `User` document. The backend enforces
 permissions on every console route; the UI only hides controls for clarity.
@@ -66,6 +66,10 @@ Logout revokes the session immediately. Changing a user's role or revoking
 - **Email controls** — administrators can globally enable or pause user/API
   delivery and each system email category. Console email verification cannot be
   disabled until all verified console users have enrolled an authenticator.
+- **Data archive** — `administrative` users manage encrypted MongoDB archive
+  URLs, estimate eligible history, and manually start/resume verified moves on
+  the SMTP VPS. Active deliveries and unresolved errors stay in the primary
+  database. Archived data is retrieved only after an explicit request.
 - **Support** — queue of contact requests; status and priority triage,
   assignment to self, internal/customer-visible notes, and resolution emails.
 - **Incidents** — open critical incidents, change severity/status, add
@@ -102,6 +106,18 @@ POST   /api/console/emails/:id/retry
 DELETE /api/console/emails/:id
 GET    /api/console/email-delivery
 PATCH  /api/console/email-delivery
+GET    /api/console/data-archive/status
+GET    /api/console/data-archive/connections
+POST   /api/console/data-archive/connections
+PATCH  /api/console/data-archive/connections/:id
+DELETE /api/console/data-archive/connections/:id
+POST   /api/console/data-archive/connections/:id/test
+POST   /api/console/data-archive/estimate
+POST   /api/console/data-archive/jobs
+GET    /api/console/data-archive/jobs
+GET    /api/console/data-archive/jobs/:id
+POST   /api/console/data-archive/jobs/:id/resume
+GET    /api/console/data-archive/records
 
 GET    /api/console/tickets
 GET    /api/console/tickets/:id
@@ -116,6 +132,11 @@ POST   /api/console/incidents/:id/notes
 ```
 
 All routes except the two auth endpoints require a valid console session.
+Every `/data-archive/*` endpoint additionally requires the `administrative`
+role. Configure `USER_SERVER_MONGO_URI` on the SMTP VPS before selecting
+user-server datasets; do not put that URI in Vercel or the browser bundle.
+Console email and log pages ask before looking up archived records. API-key
+clients can opt into archived SMTP email status with `includeArchive=true`.
 
 ## Granting access
 

@@ -3,6 +3,7 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from "react
 import {
   IconActivity,
   IconAlertTriangle,
+  IconArchive,
   IconClock,
   IconDatabase,
   IconLayoutDashboard,
@@ -37,6 +38,7 @@ const NAV = [
   { to: "/console/redis", label: "Redis", icon: IconDatabase, minRole: "admin" },
   { to: "/console/security", label: "Security", icon: IconShieldCheck },
   { to: "/console/email-settings", label: "Email controls", icon: IconSettings, minRole: "admin" },
+  { to: "/console/data-archive", label: "Data archive", icon: IconArchive, minRole: "administrative" },
   { to: "/console/logs", label: "System logs", icon: IconTerminal2 },
   { to: "/console/health", label: "Health", icon: IconActivity },
 ];

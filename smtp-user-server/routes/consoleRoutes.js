@@ -43,6 +43,20 @@ import {
   getEmailDeliverySettings,
   updateEmailDeliverySetting,
 } from "../controllers/emailDeliveryController.js";
+import {
+  createDataArchiveConnection,
+  deleteDataArchiveConnection,
+  estimateDataArchive,
+  getDataArchiveJob,
+  getDataArchiveRecords,
+  getDataArchiveStatus,
+  listDataArchiveConnections,
+  listDataArchiveJobs,
+  resumeDataArchiveJob,
+  startDataArchiveJob,
+  testDataArchiveConnection,
+  updateDataArchiveConnection,
+} from "../controllers/dataArchiveController.js";
 
 const router = express.Router();
 
@@ -61,6 +75,18 @@ router.post("/authenticator/disable", disableConsoleAuthenticator);
 router.delete("/authenticator/devices", revokeConsoleTrustedDevices);
 router.get("/email-delivery", requireMinRole("admin"), getEmailDeliverySettings);
 router.patch("/email-delivery", requireMinRole("admin"), updateEmailDeliverySetting);
+router.get("/data-archive/status", requireMinRole("administrative"), getDataArchiveStatus);
+router.get("/data-archive/connections", requireMinRole("administrative"), listDataArchiveConnections);
+router.post("/data-archive/connections", requireMinRole("administrative"), createDataArchiveConnection);
+router.patch("/data-archive/connections/:id", requireMinRole("administrative"), updateDataArchiveConnection);
+router.delete("/data-archive/connections/:id", requireMinRole("administrative"), deleteDataArchiveConnection);
+router.post("/data-archive/connections/:id/test", requireMinRole("administrative"), testDataArchiveConnection);
+router.post("/data-archive/estimate", requireMinRole("administrative"), estimateDataArchive);
+router.post("/data-archive/jobs", requireMinRole("administrative"), startDataArchiveJob);
+router.get("/data-archive/jobs", requireMinRole("administrative"), listDataArchiveJobs);
+router.get("/data-archive/jobs/:id", requireMinRole("administrative"), getDataArchiveJob);
+router.post("/data-archive/jobs/:id/resume", requireMinRole("administrative"), resumeDataArchiveJob);
+router.get("/data-archive/records", requireMinRole("administrative"), getDataArchiveRecords);
 
 router.get("/overview", getConsoleOverview);
 router.get("/health", getConsoleHealth);

@@ -111,6 +111,26 @@ export const consoleEndpoints = {
   emailDeliverySettings: () => apiClient.get("/console/email-delivery"),
   updateEmailDeliverySetting: (type, enabled) =>
     apiClient.patch("/console/email-delivery", { type, enabled }),
+  dataArchiveStatus: () => apiClient.get("/console/data-archive/status"),
+  dataArchiveConnections: () => apiClient.get("/console/data-archive/connections"),
+  createDataArchiveConnection: (payload) =>
+    apiClient.post("/console/data-archive/connections", payload),
+  updateDataArchiveConnection: (id, payload) =>
+    apiClient.patch(`/console/data-archive/connections/${id}`, payload),
+  deleteDataArchiveConnection: (id) =>
+    apiClient.delete(`/console/data-archive/connections/${id}`),
+  testDataArchiveConnection: (id) =>
+    apiClient.post(`/console/data-archive/connections/${id}/test`),
+  estimateDataArchive: (payload) =>
+    apiClient.post("/console/data-archive/estimate", payload),
+  dataArchiveJobs: (params = {}) =>
+    apiClient.get(`/console/data-archive/jobs?${new URLSearchParams(params).toString()}`),
+  startDataArchiveJob: (payload) =>
+    apiClient.post("/console/data-archive/jobs", payload),
+  resumeDataArchiveJob: (id) =>
+    apiClient.post(`/console/data-archive/jobs/${id}/resume`),
+  dataArchiveRecords: (params = {}) =>
+    apiClient.get(`/console/data-archive/records?${new URLSearchParams(params).toString()}`),
   overview: () => apiClient.get("/console/overview"),
   health: () => apiClient.get("/console/health"),
   logs: (params = {}) => apiClient.get(`/console/logs?${new URLSearchParams(params).toString()}`),
@@ -120,7 +140,8 @@ export const consoleEndpoints = {
   user: (id) => apiClient.get(`/console/users/${id}`),
   updateUserAccess: (id, payload) => apiClient.patch(`/console/users/${id}/access`, payload),
   emails: (params = {}) => apiClient.get(`/console/emails?${new URLSearchParams(params).toString()}`),
-  email: (id) => apiClient.get(`/console/emails/${id}`),
+  email: (id, includeArchive = false) =>
+    apiClient.get(`/console/emails/${id}?includeArchive=${includeArchive}`),
   retryEmail: (id) => apiClient.post(`/console/emails/${id}/retry`),
   deleteEmail: (id) => apiClient.delete(`/console/emails/${id}`),
   tickets: (params = {}) => apiClient.get(`/console/tickets?${new URLSearchParams(params).toString()}`),

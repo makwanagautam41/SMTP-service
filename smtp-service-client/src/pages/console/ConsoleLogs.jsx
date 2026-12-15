@@ -1,12 +1,24 @@
 import React, { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
+  IconArchive,
   IconBug,
   IconFilter,
+  IconLoader2,
   IconRefresh,
   IconSearch,
   IconTerminal2,
 } from "@tabler/icons-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -54,6 +66,8 @@ export default function ConsoleLogs() {
   const [selected, setSelected] = useState(null);
   const [resolutionNote, setResolutionNote] = useState("");
   const [page, setPage] = useState(1);
+  const [includeArchive, setIncludeArchive] = useState(false);
+  const [confirmArchiveOpen, setConfirmArchiveOpen] = useState(false);
 
   const level = searchParams.get("level") || "all";
   const category = searchParams.get("category") || "all";
@@ -81,8 +95,9 @@ export default function ConsoleLogs() {
       search: appliedSearch,
       from,
       to,
+      ...(includeArchive && { includeArchive: "true" }),
     }),
-    [page, level, category, service, requestId, appliedSearch, from, to],
+    [page, level, category, service, requestId, appliedSearch, from, to, includeArchive],
   );
 
   const { data, isLoading, isError, error, refetch, isFetching } =
@@ -135,6 +150,23 @@ export default function ConsoleLogs() {
             </form>
 
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+              <Button
+                type="button"
+                size="sm"
+                variant={includeArchive ? "default" : "outline"}
+                className="gap-1.5 sm:col-span-2 lg:col-span-1"
+                onClick={() => {
+                  if (includeArchive) {
+                    setIncludeArchive(false);
+                    setPage(1);
+                  } else {
+                    setConfirmArchiveOpen(true);
+                  }
+                }}
+              >
+                <IconArchive className="size-4" />
+                {includeArchive ? "Archives included" : "Search archives"}
+              </Button>
               <div className="space-y-1">
                 <Label className="text-[10px] uppercase tracking-widest text-muted-foreground">
                   Level
@@ -233,6 +265,13 @@ export default function ConsoleLogs() {
           </CardContent>
         </Card>
 
+        {includeArchive && isFetching && (
+          <div className="flex items-center gap-2 rounded-md border border-border p-3 text-sm text-muted-foreground" role="status" aria-live="polite">
+            <IconLoader2 className="size-4 animate-spin" />
+            Request sent to the SMTP VPS; archived log records are arriving…
+          </div>
+        )}
+
         {isError ? (
           <ErrorState
             description={error?.message || "Unable to load logs."}
@@ -263,7 +302,7 @@ export default function ConsoleLogs() {
                 </TableHeader>
                 <TableBody>
                   {data.items.map((log) => (
-                    <TableRow key={log._id}>
+                    <TableRow key={`${log._archived ? "archive" : "primary"}-${log._archive?.connectionId || ""}-${log._id}`}>
                       <TableCell className="font-mono text-[10px] text-muted-foreground">
                         {formatDate(log.timestamp)}
                       </TableCell>
@@ -271,6 +310,7 @@ export default function ConsoleLogs() {
                         <div className="flex flex-wrap items-center gap-1">
                           <StatusPill value={log.level} />
                           {log.resolvedAt && <Badge variant="outline">Resolved</Badge>}
+                          {log._archived && <Badge variant="outline">Archive</Badge>}
                         </div>
                       </TableCell>
                       <TableCell className="max-w-[420px]">
@@ -474,6 +514,31 @@ export default function ConsoleLogs() {
           )}
         </SheetContent>
       </Sheet>
+
+      <AlertDialog open={confirmArchiveOpen} onOpenChange={setConfirmArchiveOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Search archived logs?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Matching log records will be fetched from configured archive databases on the SMTP
+              VPS and merged into this view. This is a read-only request; active and unresolved
+              errors remain in the primary database.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setIncludeArchive(true);
+                setPage(1);
+                setConfirmArchiveOpen(false);
+              }}
+            >
+              Fetch archived logs
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

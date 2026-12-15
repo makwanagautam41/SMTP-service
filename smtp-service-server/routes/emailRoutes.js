@@ -8,6 +8,7 @@ import { renderDbTemplate } from "../utils/renderDbTemplate.js";
 import { abuseGuard } from "../security/abuseEngine.js";
 import { writeSystemLog } from "../utils/systemLog.js";
 import { isEmailDeliveryEnabled } from "../utils/emailDeliveryPolicy.js";
+import { searchArchiveRecords } from "../services/dataArchive.js";
 
 const router = express.Router();
 
@@ -154,7 +155,16 @@ router.get("/status/:id", async (req, res) => {
     const allowed = await requireEmailAccess(req, res);
     if (!allowed) return;
     res.set("Cache-Control", "no-store");
-    const e = await Email.findById(req.params.id).lean();
+    let e = await Email.findById(req.params.id).lean();
+    if (!e && req.query.includeArchive === "true") {
+      const archived = await searchArchiveRecords({
+        dataset: "service_emails",
+        id: req.params.id,
+        userId: req.fromUserId || undefined,
+        limit: 1,
+      });
+      e = archived.items?.[0] || null;
+    }
     if (!e) return res.status(404).json({ error: "not found" });
     if (!req.isSystem && req.fromUserId && e.user && String(e.user) !== String(req.fromUserId) && !internalSecretAuth(req)) {
       return res.status(403).json({ error: "Forbidden" });
@@ -171,6 +181,17 @@ router.get("/status", async (req, res) => {
     if (!allowed) return;
     const query = req.fromUserId ? { user: req.fromUserId } : { from: req.query.email };
     const emails = await Email.find(query).sort({ createdAt: -1 }).limit(100).lean();
+    if (req.query.includeArchive === "true") {
+      const archived = await searchArchiveRecords({
+        dataset: "service_emails",
+        userId: req.fromUserId || undefined,
+        sender: req.fromUserId ? undefined : req.query.email,
+        limit: 100,
+      });
+      emails.push(...archived.items);
+      emails.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      emails.splice(100);
+    }
     if (!emails || emails.length === 0) {
       return res.status(404).json({ error: "No emails found for this address" });
     }

@@ -390,6 +390,15 @@ verification, password reset, email-change, or console verification can prevent
 account access; console verification is protected from being disabled until all
 verified console users have enrolled an authenticator.
 
+**Historical data archive:** only `administrative` console users can access
+`/console/data-archive`. Archive databases are configured and encrypted on the
+SMTP VPS. Set `USER_SERVER_MONGO_URI` on that VPS with limited read/write
+access before selecting user-server data; do not put it in Vercel. Jobs run
+only after an administrator starts them, and each eligible batch is verified
+before source records are removed. Console email and log pages ask before
+fetching archived results; email status API clients can opt in with
+`includeArchive=true`.
+
 **4. Generate encryption key:**
 
 ```bash

@@ -214,6 +214,133 @@ export function useConsoleUpdateEmailDeliverySettingMutation() {
   });
 }
 
+export function useConsoleDataArchiveStatusQuery(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.console.dataArchive(),
+    queryFn: consoleEndpoints.dataArchiveStatus,
+    staleTime: 10 * 1000,
+    refetchInterval: (query) =>
+      query.state.data?.status?.activeJob ? 5000 : false,
+    retry: false,
+    enabled,
+  });
+}
+
+export function useConsoleDataArchiveConnectionsQuery(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.console.dataArchiveConnections(),
+    queryFn: consoleEndpoints.dataArchiveConnections,
+    staleTime: 10 * 1000,
+    retry: false,
+    enabled,
+  });
+}
+
+export function useConsoleDataArchiveJobsQuery(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.console.dataArchiveJobs(),
+    queryFn: consoleEndpoints.dataArchiveJobs,
+    refetchInterval: (query) =>
+      query.state.data?.items?.some((job) =>
+        ["queued", "running"].includes(job.state),
+      )
+        ? 2000
+        : false,
+    retry: false,
+    enabled,
+  });
+}
+
+export function useConsoleDataArchiveRecordsQuery(params, enabled) {
+  const clean = cleanParams(params);
+  return useQuery({
+    queryKey: queryKeys.console.dataArchiveRecords(clean),
+    queryFn: () => consoleEndpoints.dataArchiveRecords(clean),
+    enabled,
+    retry: false,
+  });
+}
+
+export function useConsoleCreateDataArchiveConnectionMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: consoleEndpoints.createDataArchiveConnection,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.console.dataArchiveConnections() });
+      qc.invalidateQueries({ queryKey: queryKeys.console.dataArchive() });
+      toast.success("Archive database saved");
+    },
+  });
+}
+
+export function useConsoleUpdateDataArchiveConnectionMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }) =>
+      consoleEndpoints.updateDataArchiveConnection(id, payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.console.dataArchiveConnections() });
+      qc.invalidateQueries({ queryKey: queryKeys.console.dataArchive() });
+      toast.success("Archive database updated");
+    },
+    onError: (error) => toast.error(error.message || "Unable to update archive database"),
+  });
+}
+
+export function useConsoleDeleteDataArchiveConnectionMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: consoleEndpoints.deleteDataArchiveConnection,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.console.dataArchiveConnections() });
+      toast.success("Archive database removed");
+    },
+    onError: (error) => toast.error(error.message || "Unable to remove archive database"),
+  });
+}
+
+export function useConsoleTestDataArchiveConnectionMutation() {
+  return useMutation({
+    mutationFn: consoleEndpoints.testDataArchiveConnection,
+    onSuccess: (data) => {
+      toast[data.result?.ok ? "success" : "error"](
+        data.result?.message || "Archive database test completed",
+      );
+    },
+    onError: (error) => toast.error(error.message || "Archive database test failed"),
+  });
+}
+
+export function useConsoleEstimateDataArchiveMutation() {
+  return useMutation({
+    mutationFn: consoleEndpoints.estimateDataArchive,
+  });
+}
+
+export function useConsoleStartDataArchiveJobMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: consoleEndpoints.startDataArchiveJob,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.console.dataArchiveJobs() });
+      qc.invalidateQueries({ queryKey: queryKeys.console.dataArchive() });
+      toast.success("Archive job started on the SMTP VPS");
+    },
+  });
+}
+
+export function useConsoleResumeDataArchiveJobMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: consoleEndpoints.resumeDataArchiveJob,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.console.dataArchiveJobs() });
+      toast.success("Archive job resumed on the SMTP VPS");
+    },
+    onError: (error) => toast.error(error.message || "Unable to resume archive job"),
+  });
+}
+
 export function useConsoleOverviewQuery() {
   return useQuery({
     queryKey: queryKeys.console.overview(),
@@ -301,10 +428,10 @@ export function useConsoleEmailsQuery(params) {
   });
 }
 
-export function useConsoleEmailQuery(id) {
+export function useConsoleEmailQuery(id, includeArchive = false) {
   return useQuery({
-    queryKey: queryKeys.console.email(id),
-    queryFn: () => consoleEndpoints.email(id),
+    queryKey: [...queryKeys.console.email(id), includeArchive],
+    queryFn: () => consoleEndpoints.email(id, includeArchive),
     enabled: Boolean(id),
     retry: false,
   });

@@ -1,12 +1,24 @@
 import React, { useMemo, useState } from "react";
 import { useOutletContext, useSearchParams } from "react-router-dom";
 import {
+  IconArchive,
   IconMail,
+  IconLoader2,
   IconRefresh,
   IconRotate,
   IconSearch,
   IconTrash,
 } from "@tabler/icons-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -57,6 +69,8 @@ export default function ConsoleEmails() {
   const [appliedSearch, setAppliedSearch] = useState("");
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState(null);
+  const [includeArchive, setIncludeArchive] = useState(false);
+  const [confirmArchiveOpen, setConfirmArchiveOpen] = useState(false);
 
   const params = useMemo(
     () => ({
@@ -66,13 +80,14 @@ export default function ConsoleEmails() {
       status,
       search: appliedSearch,
       userId,
+      ...(includeArchive && { includeArchive: "true" }),
     }),
-    [page, scope, status, appliedSearch, userId],
+    [page, scope, status, appliedSearch, userId, includeArchive],
   );
 
   const { data, isLoading, isError, error, refetch, isFetching } =
     useConsoleEmailsQuery(params);
-  const detail = useConsoleEmailQuery(selectedId);
+  const detail = useConsoleEmailQuery(selectedId, includeArchive);
   const retry = useConsoleRetryEmailMutation();
   const remove = useConsoleDeleteEmailMutation();
 
@@ -127,6 +142,23 @@ export default function ConsoleEmails() {
             </form>
 
             <div className="flex flex-wrap items-end gap-3">
+              <Button
+                type="button"
+                size="sm"
+                variant={includeArchive ? "default" : "outline"}
+                className="gap-1.5"
+                onClick={() => {
+                  if (includeArchive) {
+                    setIncludeArchive(false);
+                    setPage(1);
+                  } else {
+                    setConfirmArchiveOpen(true);
+                  }
+                }}
+              >
+                <IconArchive className="size-4" />
+                {includeArchive ? "Archives included" : "Search archives"}
+              </Button>
               <div className="space-y-1">
                 <Label className="text-[10px] uppercase tracking-widest text-muted-foreground">
                   Scope
@@ -188,6 +220,13 @@ export default function ConsoleEmails() {
           </CardContent>
         </Card>
 
+        {includeArchive && isFetching && (
+          <div className="flex items-center gap-2 rounded-md border border-border p-3 text-sm text-muted-foreground" role="status" aria-live="polite">
+            <IconLoader2 className="size-4 animate-spin" />
+            Request sent to the SMTP VPS; archived email records are arriving…
+          </div>
+        )}
+
         {isError ? (
           <ErrorState
             description={error?.message || "Unable to load email logs."}
@@ -219,12 +258,17 @@ export default function ConsoleEmails() {
                 </TableHeader>
                 <TableBody>
                   {data.items.map((email) => (
-                    <TableRow key={email._id}>
+                    <TableRow key={`${email._archived ? "archive" : "primary"}-${email._archive?.connectionId || ""}-${email._id}`}>
                       <TableCell className="max-w-[200px] truncate font-mono text-[11px]">
                         {email.to}
                       </TableCell>
                       <TableCell className="max-w-[260px]">
                         <p className="truncate text-xs">{email.subject}</p>
+                        {email._archived && (
+                          <Badge variant="outline" className="mt-1 font-mono text-[9px] uppercase">
+                            archive
+                          </Badge>
+                        )}
                         {email.isSystem && (
                           <Badge variant="outline" className="mt-1 font-mono text-[9px] uppercase">
                             system
@@ -327,6 +371,7 @@ export default function ConsoleEmails() {
             <div className="space-y-4 px-4 pb-6">
               <div className="flex flex-wrap items-center gap-2">
                 <StatusPill value={selected.status} />
+                {selected._archived && <Badge variant="outline">Archived read-only</Badge>}
                 {selected.isSystem && (
                   <Badge variant="outline" className="font-mono text-[10px] uppercase">
                     system mailbox
@@ -394,7 +439,7 @@ export default function ConsoleEmails() {
                 </div>
               )}
 
-              {(canRetry || canDelete) && (
+              {(canRetry || canDelete) && !selected._archived && (
                 <div className="flex flex-wrap gap-2 border-t border-border pt-4">
                   {canRetry && (
                     <Button
@@ -437,6 +482,30 @@ export default function ConsoleEmails() {
           )}
         </SheetContent>
       </Sheet>
+
+      <AlertDialog open={confirmArchiveOpen} onOpenChange={setConfirmArchiveOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Search archived emails?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This request will query the configured archive databases on the SMTP VPS and add
+              matching archived records to these results. It does not restore or modify them.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setIncludeArchive(true);
+                setPage(1);
+                setConfirmArchiveOpen(false);
+              }}
+            >
+              Fetch archived emails
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

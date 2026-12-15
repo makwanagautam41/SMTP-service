@@ -48,6 +48,7 @@ const ConsoleHealth = lazy(() => import("./pages/console/ConsoleHealth"));
 const ConsoleRedis = lazy(() => import("./pages/console/ConsoleRedis"));
 const ConsoleSecurity = lazy(() => import("./pages/console/ConsoleSecurity"));
 const ConsoleEmailSettings = lazy(() => import("./pages/console/ConsoleEmailSettings"));
+const ConsoleDataArchive = lazy(() => import("./pages/console/ConsoleDataArchive"));
 
 const App = () => {
   const navigate = useNavigate();
@@ -144,6 +145,7 @@ const App = () => {
               <Route path="redis" element={<ConsoleRedis />} />
               <Route path="security" element={<ConsoleSecurity />} />
               <Route path="email-settings" element={<ConsoleEmailSettings />} />
+              <Route path="data-archive" element={<ConsoleDataArchive />} />
             </Route>
 
             <Route element={<ProtectedRoute />}>
