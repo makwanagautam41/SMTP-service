@@ -140,6 +140,16 @@ const userSchema = new mongoose.Schema(
       default: null,
       select: false,
     },
+    consoleTotpSetupSecret: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    consoleTotpSetupExpiresAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
     consoleTotpLastCounter: {
       type: Number,
       default: -1,

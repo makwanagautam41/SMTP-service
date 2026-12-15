@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
+import { QRCodeSVG } from "qrcode.react";
 import PageHeader from "@/components/site/page-header";
 import { ErrorState, ListSkeleton } from "@/components/shared/StateViews";
 import {
@@ -162,9 +163,21 @@ export default function ConsoleSecurity() {
                       <AlertDescription>
                         Add this account in your authenticator app, then enter the current
                         six-digit code to confirm setup. The secret is shown only during setup
-                        and expires in ten minutes.
+                        and expires in ten minutes. If you just enabled it, wait for the next
+                        code before using it to sign in.
                       </AlertDescription>
                     </Alert>
+                    <div className="flex flex-col items-center gap-2 rounded-lg border border-border p-4">
+                      <QRCodeSVG
+                        value={setupInfo.otpauthUri}
+                        size={192}
+                        level="M"
+                        title="Authenticator setup QR code"
+                      />
+                      <p className="text-sm text-muted-foreground">
+                        Scan this code with your authenticator app.
+                      </p>
+                    </div>
                     <div className="space-y-2">
                       <Label htmlFor="authenticator-secret">Setup key</Label>
                       <div className="flex gap-2">

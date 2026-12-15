@@ -106,10 +106,6 @@ function otpKey(userId) {
   return `console:otp:${userId}`;
 }
 
-function totpSetupKey(userId) {
-  return `console:totp:setup:${userId}`;
-}
-
 function maskEmail(email = "") {
   const [name, domain] = String(email).split("@");
   if (!domain) return "";
@@ -435,16 +431,22 @@ export const verifyConsoleOtp = async (req, res) => {
     }
 
     let totpCounter = null;
+    let alreadyUsedTotpCode = false;
     let valid = false;
     if (state.method === "authenticator") {
       if (!user.consoleTotpEnabled || !user.consoleTotpSecret) {
         await redisDel(otpKey(user._id));
         return res.status(401).json({ success: false, message: "Authenticator challenge is no longer valid" });
       }
-      totpCounter = verifyTotp(decrypt(user.consoleTotpSecret), otp, {
-        lastCounter: user.consoleTotpLastCounter ?? -1,
-      });
+      const secret = decrypt(user.consoleTotpSecret);
+      const lastCounter = user.consoleTotpLastCounter ?? -1;
+      totpCounter = verifyTotp(secret, otp, { lastCounter });
       valid = totpCounter !== null;
+      if (!valid) {
+        const matchingCounter = verifyTotp(secret, otp);
+        alreadyUsedTotpCode =
+          matchingCounter !== null && matchingCounter <= lastCounter;
+      }
     } else if ((state.method === "email" || !state.method) && state.hash) {
       const incoming = Buffer.from(
         crypto.createHash("sha256").update(otp).digest("hex"),
@@ -460,7 +462,11 @@ export const verifyConsoleOtp = async (req, res) => {
       const remaining = await incrementOtpAttempts(user._id, state);
       return res.status(400).json({
         success: false,
-        message: remaining ? `Invalid code. ${remaining} attempt(s) remaining.` : "Too many invalid attempts",
+        message: remaining
+          ? alreadyUsedTotpCode
+            ? `That authenticator code was already used. Wait for the next code. ${remaining} attempt(s) remaining.`
+            : `Invalid code. ${remaining} attempt(s) remaining.`
+          : "Too many invalid attempts",
       });
     }
 
@@ -528,9 +534,7 @@ export const beginConsoleAuthenticatorSetup = async (req, res) => {
       return res.status(400).json({ success: false, message: "Password is required" });
     }
 
-    const user = await User.findById(req.consoleUser._id).select(
-      "+password +consoleTotpSecret",
-    );
+    const user = await User.findById(req.consoleUser._id).select("+password");
     if (!user || !user.password || !(await bcrypt.compare(password, user.password))) {
       return res.status(401).json({ success: false, message: "Password is incorrect" });
     }
@@ -539,7 +543,22 @@ export const beginConsoleAuthenticatorSetup = async (req, res) => {
     }
 
     const secret = generateTotpSecret();
-    await redisSet(totpSetupKey(user._id), secret, TOTP_SETUP_TTL_MS);
+    const setupExpiresAt = new Date(Date.now() + TOTP_SETUP_TTL_MS);
+    const setupResult = await User.updateOne(
+      { _id: user._id, consoleTotpEnabled: { $ne: true } },
+      {
+        $set: {
+          consoleTotpSetupSecret: encrypt(secret),
+          consoleTotpSetupExpiresAt: setupExpiresAt,
+        },
+      },
+    );
+    if (setupResult.modifiedCount !== 1) {
+      return res.status(409).json({
+        success: false,
+        message: "Authenticator status changed. Refresh and try again.",
+      });
+    }
     return res.json({
       success: true,
       secret,
@@ -558,30 +577,61 @@ export const enableConsoleAuthenticator = async (req, res) => {
       return res.status(400).json({ success: false, message: "Enter a valid 6-digit code" });
     }
 
-    const secret = await redisGet(totpSetupKey(req.consoleUser._id));
-    if (!secret) {
+    const user = await User.findById(req.consoleUser._id).select(
+      "+consoleTotpSetupSecret +consoleTotpSetupExpiresAt",
+    );
+    if (!user || user.consoleTotpEnabled) {
+      return res.status(409).json({
+        success: false,
+        message: "Authenticator is already enabled or the account is unavailable.",
+      });
+    }
+    if (
+      !user.consoleTotpSetupSecret ||
+      !user.consoleTotpSetupExpiresAt ||
+      user.consoleTotpSetupExpiresAt.getTime() <= Date.now()
+    ) {
+      await User.updateOne(
+        {
+          _id: req.consoleUser._id,
+          consoleTotpSetupSecret: user?.consoleTotpSetupSecret,
+        },
+        { $unset: { consoleTotpSetupSecret: 1, consoleTotpSetupExpiresAt: 1 } },
+      );
       return res.status(410).json({ success: false, message: "Authenticator setup expired. Start again." });
     }
+    const secret = decrypt(user.consoleTotpSetupSecret);
     const counter = verifyTotp(secret, code);
     if (counter === null) {
       return res.status(400).json({ success: false, message: "Authenticator code is invalid" });
     }
 
     const result = await User.updateOne(
-      { _id: req.consoleUser._id, consoleTotpEnabled: { $ne: true } },
+      {
+        _id: req.consoleUser._id,
+        consoleTotpEnabled: { $ne: true },
+        consoleTotpSetupSecret: user.consoleTotpSetupSecret,
+        consoleTotpSetupExpiresAt: { $gt: new Date() },
+      },
       {
         $set: {
           consoleTotpEnabled: true,
           consoleTotpSecret: encrypt(secret),
           consoleTotpLastCounter: counter,
         },
+        $unset: {
+          consoleTotpSetupSecret: 1,
+          consoleTotpSetupExpiresAt: 1,
+        },
       },
     );
     if (result.modifiedCount !== 1) {
-      return res.status(409).json({ success: false, message: "Authenticator is already enabled" });
+      return res.status(409).json({
+        success: false,
+        message: "Authenticator setup changed. Start setup again.",
+      });
     }
 
-    await redisDel(totpSetupKey(req.consoleUser._id));
     await TrustedConsoleDevice.updateMany(
       { user: req.consoleUser._id, revokedAt: null },
       { $set: { revokedAt: new Date() } },
@@ -631,6 +681,10 @@ export const disableConsoleAuthenticator = async (req, res) => {
           consoleTotpEnabled: false,
           consoleTotpSecret: null,
           consoleTotpLastCounter: -1,
+        },
+        $unset: {
+          consoleTotpSetupSecret: 1,
+          consoleTotpSetupExpiresAt: 1,
         },
       },
     );

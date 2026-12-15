@@ -61,8 +61,10 @@ Logout revokes the session immediately. Changing a user's role or revoking
 - **Email logs** — filter by scope (user/system), status, date, account, and
   search; inspect the event timeline and SMTP error; retry or delete. Messages
   blocked by policy are marked `suppressed`.
-- **Security** — enroll or disable an authenticator, and revoke remembered
-  browsers. Authenticator secrets are encrypted with `APP_ENCRYPTION_KEY`.
+- **Security** — scan a locally generated QR code or enter the setup key to
+  enroll an authenticator, disable it, and revoke remembered browsers. Pending
+  setup secrets and enabled authenticator secrets are encrypted with
+  `APP_ENCRYPTION_KEY`; setup expires after ten minutes.
 - **Email controls** — administrators can globally enable or pause user/API
   delivery and each system email category. Console email verification cannot be
   disabled until all verified console users have enrolled an authenticator.
