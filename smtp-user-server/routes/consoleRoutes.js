@@ -19,6 +19,7 @@ import {
   heartbeatConsoleSession,
   logoutConsoleSession,
   requestConsoleOtp,
+  resolveConsoleLog,
   resolveConsoleTicket,
   retryConsoleEmail,
   updateConsoleIncident,
@@ -48,6 +49,7 @@ router.post("/session/logout", logoutConsoleSession);
 router.get("/overview", getConsoleOverview);
 router.get("/health", getConsoleHealth);
 router.get("/logs", getConsoleLogs);
+router.post("/logs/:id/resolve", requireMinRole("admin"), resolveConsoleLog);
 
 router.get("/users", requireMinRole("admin"), getConsoleUsers);
 router.get("/users/:id", requireMinRole("admin"), getConsoleUser);

@@ -137,19 +137,23 @@ app.get("/health", async (req, res) => {
     });
   }
 
-  let dbLatencyMs = null;
-  if (dbConnected) {
-    const started = Date.now();
-    await mongoose.connection.db.admin().ping().catch(() => {});
-    dbLatencyMs = Date.now() - started;
-  }
-
-  const [redis, pending, sending, sent, failed, activeConsoleSessions] = await Promise.all([
+  const [dbLatencyMs, redis, queueCounts, activeConsoleSessions] = await Promise.all([
+    dbConnected
+      ? (async () => {
+          const started = Date.now();
+          await mongoose.connection.db.admin().ping().catch(() => {});
+          return Date.now() - started;
+        })()
+      : Promise.resolve(null),
     redisPing().catch(() => ({ ok: false, backend: "unavailable", latencyMs: null })),
-    dbConnected ? Email.countDocuments({ status: "pending" }) : 0,
-    dbConnected ? Email.countDocuments({ status: "sending" }) : 0,
-    dbConnected ? Email.countDocuments({ status: "sent" }) : 0,
-    dbConnected ? Email.countDocuments({ status: "failed" }) : 0,
+    dbConnected
+      ? Promise.all([
+          Email.countDocuments({ status: "pending" }),
+          Email.countDocuments({ status: "sending" }),
+          Email.countDocuments({ status: "sent" }),
+          Email.countDocuments({ status: "failed" }),
+        ])
+      : Promise.resolve([0, 0, 0, 0]),
     dbConnected
       ? AdminSession.countDocuments({
           revokedAt: null,
@@ -158,6 +162,8 @@ app.get("/health", async (req, res) => {
         })
       : 0,
   ]);
+  const [pending, sending, sent, failed] = queueCounts;
+  const queue = { pending, sending, sent, failed };
 
   const mem = process.memoryUsage();
   return res.status(dbConnected ? 200 : 503).json({
@@ -168,7 +174,7 @@ app.get("/health", async (req, res) => {
     database: dbConnected ? "connected" : "disconnected",
     databaseLatencyMs: dbLatencyMs,
     redis: { ...redisStatus(), ping: redis },
-    emailQueue: { pending, sending, sent, failed },
+    emailQueue: queue,
     console: { activeSessions: activeConsoleSessions },
     process: {
       pid: process.pid,

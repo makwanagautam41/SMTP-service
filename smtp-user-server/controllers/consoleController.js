@@ -332,7 +332,14 @@ export const logoutConsoleSession = async (req, res) => {
 async function checkEmailService() {
   const base = String(process.env.SMTPLITE_API_URL || "").replace(/\/+$/, "");
   if (!base) {
-    return { ok: false, configured: false, error: "SMTPLITE_API_URL is not configured", latencyMs: null };
+    return {
+      ok: false,
+      configured: false,
+      reachable: false,
+      detailsAvailable: false,
+      error: "SMTPLITE_API_URL is not configured",
+      latencyMs: null,
+    };
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6000);
@@ -347,17 +354,28 @@ async function checkEmailService() {
     });
     const latencyMs = Date.now() - started;
     const data = await response.json().catch(() => null);
+    const detailsAvailable = Boolean(data?.process && data?.redisStatus);
     return {
       ok: response.ok && Boolean(data?.ok),
       configured: true,
+      reachable: true,
+      detailsAvailable,
       status: response.status,
       latencyMs,
+      error:
+        response.status === 404
+          ? "Detailed health is disabled on the email server (VPS_ENABLED is false)"
+          : !detailsAvailable
+            ? "Detailed VPS diagnostics are unavailable"
+            : undefined,
       data,
     };
   } catch (err) {
     return {
       ok: false,
       configured: true,
+      reachable: false,
+      detailsAvailable: false,
       error: err.name === "AbortError" ? "Health check timed out" : err.message,
       latencyMs: Date.now() - started,
     };
@@ -368,43 +386,69 @@ async function checkEmailService() {
 
 async function buildHealthSnapshot() {
   const dbConnected = mongoose.connection.readyState === 1;
-  let dbLatencyMs = null;
-  if (dbConnected) {
-    const started = Date.now();
-    await mongoose.connection.db.admin().ping().catch(() => {});
-    dbLatencyMs = Date.now() - started;
-  }
-
-  const [redis, emailService, pending, sending, sent, failed] = await Promise.all([
-    redisPing().catch(() => ({ ok: false, backend: "unavailable", latencyMs: null })),
+  const uptimeWindow = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const [
+    databasePing,
+    redis,
+    emailService,
+    queueRows,
+    healthSamples,
+  ] = await Promise.all([
+    dbConnected
+      ? (async () => {
+          const started = Date.now();
+          try {
+            await mongoose.connection.db.admin().ping();
+            return { ok: true, latencyMs: Date.now() - started, error: null };
+          } catch (err) {
+            return { ok: false, latencyMs: Date.now() - started, error: err.message };
+          }
+        })()
+      : Promise.resolve({ ok: false, latencyMs: null, error: "Database not connected" }),
+    redisPing().catch((err) => ({
+      ok: false,
+      backend: "unavailable",
+      latencyMs: null,
+      error: err.message,
+    })),
     checkEmailService(),
-    dbConnected ? Email.countDocuments({ status: "pending" }) : 0,
-    dbConnected ? Email.countDocuments({ status: "sending" }) : 0,
-    dbConnected ? Email.countDocuments({ status: "sent" }) : 0,
-    dbConnected ? Email.countDocuments({ status: "failed" }) : 0,
+    dbConnected
+      ? Promise.all([
+          Email.countDocuments({ status: "pending" }),
+          Email.countDocuments({ status: "sending" }),
+          Email.countDocuments({ status: "sent" }),
+          Email.countDocuments({ status: "failed" }),
+        ])
+          .then(([pending, sending, sent, failed]) => ({
+            counts: { pending, sending, sent, failed },
+          }))
+          .catch((err) => ({ error: err.message }))
+      : Promise.resolve({ error: "Database not connected" }),
+    dbConnected
+      ? SystemLog.aggregate([
+          {
+            $match: {
+              category: "health",
+              timestamp: { $gte: uptimeWindow },
+            },
+          },
+          {
+            $group: {
+              _id: "$meta.service",
+              total: { $sum: 1 },
+              ok: { $sum: { $cond: [{ $eq: ["$meta.ok", true] }, 1, 0] } },
+              lastAt: { $max: "$timestamp" },
+            },
+          },
+        ]).catch((err) => ({ error: err.message }))
+      : Promise.resolve({ error: "Database not connected" }),
   ]);
 
+  const queue = queueRows.counts || null;
   const mem = process.memoryUsage();
-  const uptimeWindow = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const healthSamples = await SystemLog.aggregate([
-    {
-      $match: {
-        category: "health",
-        timestamp: { $gte: uptimeWindow },
-      },
-    },
-    {
-      $group: {
-        _id: "$meta.service",
-        total: { $sum: 1 },
-        ok: { $sum: { $cond: [{ $eq: ["$meta.ok", true] }, 1, 0] } },
-        lastAt: { $max: "$timestamp" },
-      },
-    },
-  ]).catch(() => []);
 
   const uptime = {};
-  for (const row of healthSamples) {
+  for (const row of Array.isArray(healthSamples) ? healthSamples : []) {
     uptime[row._id || "unknown"] = {
       total: row.total,
       ok: row.ok,
@@ -415,14 +459,16 @@ async function buildHealthSnapshot() {
 
   return {
     userServer: {
-      ok: true,
-      database: dbConnected ? "connected" : "disconnected",
-      databaseLatencyMs: dbLatencyMs,
+      ok: databasePing.ok,
+      database: !dbConnected ? "disconnected" : databasePing.ok ? "connected" : "degraded",
+      databaseLatencyMs: databasePing.latencyMs,
+      databaseError: databasePing.error,
       redis: {
         ...redisStatus(),
         ping: redis,
       },
-      queue: { pending, sending, sent, failed },
+      queue,
+      queueError: queueRows.error || null,
       uptimeSeconds: Math.floor(process.uptime()),
       process: {
         pid: process.pid,
@@ -440,6 +486,7 @@ async function buildHealthSnapshot() {
     },
     emailService,
     uptime,
+    uptimeError: Array.isArray(healthSamples) ? null : healthSamples.error,
   };
 }
 
@@ -624,6 +671,58 @@ export const getConsoleLogs = async (req, res) => {
       pages: Math.ceil(total / limit),
       filters: { levels, categories },
     });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const resolveConsoleLog = async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ success: false, message: "Invalid log ID" });
+    }
+
+    const log = await SystemLog.findById(req.params.id);
+    if (!log) return res.status(404).json({ success: false, message: "Log not found" });
+    if (!["error", "critical"].includes(log.level)) {
+      return res.status(400).json({
+        success: false,
+        message: "Only error and critical logs can be marked resolved",
+      });
+    }
+    if (log.resolvedAt) return res.json({ success: true, log, alreadyResolved: true });
+
+    const resolvedLog = await SystemLog.findOneAndUpdate(
+      { _id: log._id, level: { $in: ["error", "critical"] }, resolvedAt: null },
+      {
+        $set: {
+          resolvedAt: new Date(),
+          resolvedBy: req.consoleUser._id,
+          resolvedByEmail: req.consoleUser.email,
+          resolutionNote: String(req.body?.resolutionNote || "").trim().slice(0, 2000),
+        },
+      },
+      { new: true },
+    );
+    if (!resolvedLog) {
+      const currentLog = await SystemLog.findById(log._id);
+      if (currentLog?.resolvedAt) {
+        return res.json({ success: true, log: currentLog, alreadyResolved: true });
+      }
+      return res.status(409).json({ success: false, message: "Log changed; refresh and try again" });
+    }
+
+    await writeSystemLog({
+      level: "info",
+      category: "error-resolution",
+      message: `Error log marked resolved: ${resolvedLog.message}`,
+      requestId: req.requestId,
+      userId: String(req.consoleUser._id),
+      userEmail: req.consoleUser.email,
+      meta: { logId: String(resolvedLog._id), level: resolvedLog.level },
+    });
+
+    return res.json({ success: true, log: resolvedLog });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
@@ -1144,13 +1243,43 @@ export const updateConsoleIncident = async (req, res) => {
   try {
     const incident = await Incident.findById(req.params.id);
     if (!incident) return res.status(404).json({ success: false, message: "Incident not found" });
-    if (req.body.status && ["open", "investigating", "mitigated", "resolved"].includes(req.body.status)) {
+    const allowedStatuses = ["open", "investigating", "mitigated", "resolved"];
+    const allowedSeverities = ["low", "medium", "high", "critical"];
+    if (req.body.status && !allowedStatuses.includes(req.body.status)) {
+      return res.status(400).json({ success: false, message: "Invalid incident status" });
+    }
+    if (req.body.severity && !allowedSeverities.includes(req.body.severity)) {
+      return res.status(400).json({ success: false, message: "Invalid incident severity" });
+    }
+    const previousStatus = incident.status;
+    if (req.body.status) {
       incident.status = req.body.status;
+      if (req.body.status === "resolved" && !incident.resolvedAt) {
+        incident.resolvedAt = new Date();
+        incident.resolvedBy = req.consoleUser._id;
+        incident.resolvedByEmail = req.consoleUser.email;
+      } else if (req.body.status !== "resolved") {
+        incident.resolvedAt = null;
+        incident.resolvedBy = null;
+        incident.resolvedByEmail = "";
+      }
     }
-    if (req.body.severity && ["low", "medium", "high", "critical"].includes(req.body.severity)) {
-      incident.severity = req.body.severity;
+    if (req.body.severity) incident.severity = req.body.severity;
+
+    if (req.body.status && req.body.status !== previousStatus) {
+      await incident.save();
+      await writeSystemLog({
+        level: req.body.status === "resolved" ? "info" : "warn",
+        category: "incident",
+        message: `Incident status changed: ${incident.title} (${previousStatus} → ${incident.status})`,
+        requestId: req.requestId,
+        userId: String(req.consoleUser._id),
+        userEmail: req.consoleUser.email,
+        meta: { incidentId: String(incident._id), status: incident.status },
+      });
+    } else {
+      await incident.save();
     }
-    await incident.save();
     return res.json({ success: true, incident });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });

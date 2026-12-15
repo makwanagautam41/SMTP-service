@@ -129,23 +129,26 @@ app.get("/health", async (req, res) => {
     });
   }
 
-  let dbLatencyMs = null;
-  if (dbConnected) {
-    const started = Date.now();
-    await mongoose.connection.db.admin().ping().catch(() => {});
-    dbLatencyMs = Date.now() - started;
-  }
-
-  const [queued, sending, sent, failed] = dbConnected
-    ? await Promise.all([
-        Email.countDocuments({ status: "pending" }),
-        Email.countDocuments({ status: "sending" }),
-        Email.countDocuments({ status: "sent" }),
-        Email.countDocuments({ status: "failed" }),
-      ])
-    : [0, 0, 0, 0];
-
-  const redis = await redisPing().catch(() => ({ ok: false }));
+  const [dbLatencyMs, queueCounts, redis] = await Promise.all([
+    dbConnected
+      ? (async () => {
+          const started = Date.now();
+          await mongoose.connection.db.admin().ping().catch(() => {});
+          return Date.now() - started;
+        })()
+      : Promise.resolve(null),
+    dbConnected
+      ? Promise.all([
+          Email.countDocuments({ status: "pending" }),
+          Email.countDocuments({ status: "sending" }),
+          Email.countDocuments({ status: "sent" }),
+          Email.countDocuments({ status: "failed" }),
+        ])
+      : Promise.resolve([0, 0, 0, 0]),
+    redisPing().catch(() => ({ ok: false })),
+  ]);
+  const [pending, sending, sent, failed] = queueCounts;
+  const queue = { pending, sending, sent, failed };
   const mem = process.memoryUsage();
 
   return res.status(dbConnected ? 200 : 503).json({
@@ -158,7 +161,7 @@ app.get("/health", async (req, res) => {
     databaseLatencyMs: dbLatencyMs,
     redis,
     redisStatus: redisStatus(),
-    queue: { pending: queued, sending, sent, failed },
+    queue,
     worker: { id: globalThis.__emailWorker?.id || null, active: Boolean(globalThis.__emailWorker) },
     process: {
       pid: process.pid,
@@ -169,6 +172,8 @@ app.get("/health", async (req, res) => {
       freeMemory: os.freemem(),
       totalMemory: os.totalmem(),
       cpuCount: os.cpus().length,
+      platform: process.platform,
+      nodeVersion: process.version,
     },
     timestamp: new Date().toISOString(),
   });
