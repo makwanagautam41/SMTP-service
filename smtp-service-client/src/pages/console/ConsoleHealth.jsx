@@ -40,10 +40,62 @@ function Row({ label, value }) {
   );
 }
 
+function redisState(status) {
+  if (status?.ready) return "Connected";
+  if (status?.configured) return "Fallback active";
+  return "Memory only";
+}
+
+function RedisHealthRows({ status, ping }) {
+  return (
+    <>
+      <Row
+        label="State"
+        value={
+          <StatusPill
+            value={status?.ready ? "ok" : status?.configured ? "warning" : "pending"}
+          />
+        }
+      />
+      <Row label="Connection" value={redisState(status)} />
+      <Row label="Backend" value={status?.backend || ping?.backend || "—"} />
+      <Row label="Active connection" value={status?.activeConnection || "—"} />
+      <Row label="Configured connections" value={status?.connectionCount ?? "—"} />
+      <Row label="Configuration source" value={status?.source || "—"} />
+      <Row
+        label="Ping"
+        value={<StatusPill value={ping?.ok ? "ok" : "failed"} />}
+      />
+      <Row label="Ping latency" value={`${ping?.latencyMs ?? "—"} ms`} />
+      {(status?.lastError || ping?.error) && (
+        <Row label="Last error" value={status.lastError || ping.error} />
+      )}
+    </>
+  );
+}
+
 export default function ConsoleHealth() {
   const { data, isLoading, isError, error, refetch, isFetching } =
     useConsoleHealthQuery();
   const health = data?.health;
+  const emailHealth = health?.emailService || {};
+  const userRedisStatus = health?.userServer?.redis;
+  const emailState = !emailHealth.configured
+    ? "Not configured"
+    : !emailHealth.reachable
+      ? "Unreachable"
+      : emailHealth.status >= 500
+        ? "Degraded"
+        : !emailHealth.detailsAvailable
+          ? "Details off"
+          : emailHealth.ok
+            ? "Online"
+            : "Degraded";
+  const emailHint = !emailHealth.configured
+    ? "not configured"
+    : emailHealth.detailsAvailable
+      ? `${emailHealth.latencyMs ?? "—"} ms health latency`
+      : emailHealth.error || `${emailHealth.latencyMs ?? "—"} ms health latency`;
 
   return (
     <>
@@ -90,25 +142,32 @@ export default function ConsoleHealth() {
               <StatCard
                 label="MongoDB"
                 value={health.userServer.database}
-                hint={`${health.userServer.databaseLatencyMs ?? "—"} ms ping`}
+                hint={
+                  health.userServer.databaseError ||
+                  `${health.userServer.databaseLatencyMs ?? "—"} ms ping`
+                }
                 icon={IconDatabase}
               />
               <StatCard
                 label="Redis"
-                value={health.userServer.redis?.ping?.backend || "unavailable"}
-                hint={`${health.userServer.redis?.ping?.latencyMs ?? "—"} ms · rate limit backend`}
+                value={redisState(userRedisStatus)}
+                hint={`${health.userServer.redis?.ping?.latencyMs ?? "—"} ms ping · ${
+                  userRedisStatus?.activeConnection || "rate limit backend"
+                }`}
                 icon={IconWaveSine}
               />
               <StatCard
                 label="Email API"
-                value={health.emailService.ok ? "Online" : "Unreachable"}
-                hint={
-                  health.emailService.configured === false
-                    ? "not configured"
-                    : `${health.emailService.latencyMs ?? "—"} ms health latency`
-                }
+                value={emailState}
+                hint={emailHint}
                 icon={IconActivity}
-                tone={health.emailService.ok ? "text-emerald-600" : "text-destructive"}
+                tone={
+                  emailHealth.ok
+                    ? "text-emerald-600"
+                    : emailHealth.reachable && emailHealth.status < 500
+                      ? "text-muted-foreground"
+                      : "text-destructive"
+                }
               />
             </section>
 
@@ -158,24 +217,98 @@ export default function ConsoleHealth() {
                 <CardContent className="pt-2">
                   <Row
                     label="Status"
-                    value={<StatusPill value={health.emailService.ok ? "ok" : "failed"} />}
+                    value={
+                      <StatusPill
+                        value={
+                          emailHealth.ok
+                            ? "ok"
+                            : emailHealth.reachable && emailHealth.status < 500
+                              ? "warning"
+                              : "failed"
+                        }
+                      />
+                    }
                   />
-                  <Row label="HTTP status" value={health.emailService.status || "—"} />
-                  <Row label="Latency" value={`${health.emailService.latencyMs ?? "—"} ms`} />
+                  <Row label="HTTP status" value={emailHealth.status || "—"} />
+                  <Row label="Latency" value={`${emailHealth.latencyMs ?? "—"} ms`} />
                   <Row
                     label="Configured"
-                    value={health.emailService.configured === false ? "no" : "yes"}
+                    value={emailHealth.configured === false ? "no" : "yes"}
                   />
-                  {health.emailService.error && (
-                    <Row label="Error" value={health.emailService.error} />
+                  {emailHealth.error && (
+                    <Row label="Details" value={emailHealth.error} />
                   )}
-                  {health.emailService.data?.queue && (
+                  {emailHealth.data?.process && (
                     <>
-                      <Row label="Queue pending" value={health.emailService.data.queue.pending} />
-                      <Row label="Queue sending" value={health.emailService.data.queue.sending} />
-                      <Row label="Queue sent" value={health.emailService.data.queue.sent} />
-                      <Row label="Queue failed" value={health.emailService.data.queue.failed} />
+                      <Row label="Version" value={emailHealth.data.version || "—"} />
+                      <Row label="Environment" value={emailHealth.data.environment || "—"} />
+                      <Row
+                        label="Runtime"
+                        value={`${emailHealth.data.process.platform || "—"} · ${
+                          emailHealth.data.process.nodeVersion || "—"
+                        }`}
+                      />
+                      <Row
+                        label="Uptime"
+                        value={formatDuration(emailHealth.data.uptimeSeconds)}
+                      />
+                      <Row label="Database" value={emailHealth.data.database || "—"} />
+                      <Row
+                        label="Database ping"
+                        value={`${emailHealth.data.databaseLatencyMs ?? "—"} ms`}
+                      />
+                      <Row
+                        label="Worker"
+                        value={`${emailHealth.data.worker?.active ? "active" : "inactive"} · ${
+                          emailHealth.data.worker?.id || "no worker ID"
+                        }`}
+                      />
+                      <Row label="Process ID" value={emailHealth.data.process.pid} />
+                      <Row
+                        label="RSS memory"
+                        value={formatBytes(emailHealth.data.process.rss)}
+                      />
+                      <Row
+                        label="Heap used / total"
+                        value={`${formatBytes(emailHealth.data.process.heapUsed)} / ${formatBytes(
+                          emailHealth.data.process.heapTotal,
+                        )}`}
+                      />
+                      <Row
+                        label="System memory"
+                        value={`${formatBytes(
+                          (emailHealth.data.process.totalMemory || 0) -
+                            (emailHealth.data.process.freeMemory || 0),
+                        )} used / ${formatBytes(emailHealth.data.process.totalMemory)}`}
+                      />
+                      <Row label="CPU cores" value={emailHealth.data.process.cpuCount} />
+                      <Row
+                        label="Load average"
+                        value={(emailHealth.data.process.loadAverage || [])
+                          .map((value) => Number(value).toFixed(2))
+                          .join(" · ") || "—"}
+                      />
+                      <Row label="Snapshot" value={formatDate(emailHealth.data.timestamp)} />
                     </>
+                  )}
+                  {emailHealth.data?.queue && (
+                    <>
+                      <Row label="Queue pending" value={emailHealth.data.queue.pending} />
+                      <Row label="Queue sending" value={emailHealth.data.queue.sending} />
+                      <Row label="Queue sent" value={emailHealth.data.queue.sent} />
+                      <Row label="Queue failed" value={emailHealth.data.queue.failed} />
+                    </>
+                  )}
+                  {emailHealth.data?.redisStatus && (
+                    <div className="mt-3 border-t border-border pt-2">
+                      <p className="mb-1 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
+                        Email server Redis
+                      </p>
+                      <RedisHealthRows
+                        status={emailHealth.data.redisStatus}
+                        ping={emailHealth.data.redis}
+                      />
+                    </div>
                   )}
                   <div className="mt-3">
                     <p className="mb-2 font-mono text-[10px] uppercase tracking-widest text-muted-foreground">
@@ -205,6 +338,11 @@ export default function ConsoleHealth() {
                       </div>
                     ))}
                   </div>
+                  {health.userServer.queueError && (
+                    <p className="mt-2 text-xs text-destructive">
+                      Queue counts unavailable: {health.userServer.queueError}
+                    </p>
+                  )}
                 </CardContent>
               </Card>
 
@@ -216,18 +354,9 @@ export default function ConsoleHealth() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="pt-2">
-                  <Row label="Backend" value={health.userServer.redis?.backend || "—"} />
-                  <Row
-                    label="Ping ok"
-                    value={<StatusPill value={health.userServer.redis?.ping?.ok ? "ok" : "failed"} />}
-                  />
-                  <Row
-                    label="Ping latency"
-                    value={`${health.userServer.redis?.ping?.latencyMs ?? "—"} ms`}
-                  />
-                  <Row
-                    label="Configured URL"
-                    value={health.userServer.redis?.configured ? "yes" : "no (memory fallback)"}
+                  <RedisHealthRows
+                    status={health.userServer.redis}
+                    ping={health.userServer.redis?.ping}
                   />
                 </CardContent>
               </Card>
@@ -249,7 +378,9 @@ export default function ConsoleHealth() {
                       {Object.keys(health.uptime || {}).length === 0 ? (
                         <TableRow>
                           <TableCell colSpan={3} className="py-6 text-center text-xs text-muted-foreground">
-                            Collecting health samples…
+                            {health.uptimeError
+                              ? `Unable to load health samples: ${health.uptimeError}`
+                              : "Collecting health samples…"}
                           </TableCell>
                         </TableRow>
                       ) : (
