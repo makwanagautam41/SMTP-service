@@ -320,25 +320,39 @@ npm install
 
 **3. Create `.env` file:**
 
+Copy `.env.example` and fill in your values. Do not commit real secrets.
+
 ```env
 # Server Configuration
 PORT=4000
+NODE_ENV=development
 
 # MongoDB Connection
 MONGO_URI=mongodb://localhost:27017/RESEND
 
 # JWT Configuration
 JWT_SECRET=your_super_secret_jwt_key_here
-NODE_ENV=development
 
 # Encryption Key (32 bytes base64)
 APP_ENCRYPTION_KEY=your_base64_encoded_32_byte_key
 
-# Client URL
+# Browser origins
 CLIENT_URL=http://localhost:5173
+CORS_ORIGIN=http://localhost:5173
 
-# System Email (for emails sending)
-SMTP_RELAY_USER=system@gmail.com
+# VPS email API (production uses the Docker service name or VPS IP)
+SMTPLITE_API_URL=http://localhost:5000
+SMTPLITE_RELAY_USER=smtplitee@gmail.com
+INTERNAL_SERVER_SECRET=shared_secret_with_email_server
+
+# Redis (Docker: redis://redis:6379; empty uses memory fallback)
+REDIS_URL=
+
+# Administrative alerts and short-lived console sessions
+ADMIN_ALERT_EMAILS=smtplitee@gmail.com
+CONSOLE_OTP_TTL_MS=300000
+CONSOLE_IDLE_MS=300000
+CONSOLE_ABSOLUTE_MS=900000
 ```
 
 **4. Generate encryption key:**
@@ -481,21 +495,32 @@ pm2 restart resend-user-server
 
 ### Docker Deployment
 
-```dockerfile
-FROM node:18-alpine
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci --only=production
-COPY . .
-EXPOSE 4000
-CMD ["node", "server.js"]
-```
-
-**Build & Run:**
+The repository includes a production `Dockerfile` and a compose stack with a
+private Redis instance:
 
 ```bash
-docker build -t resend-user-server .
-docker run -p 4000:4000 --env-file .env resend-user-server
+cd smtp-user-server
+docker build -t makwanagautam/smtp-user-server:latest .
+cd deployment
+cp ../.env .env
+docker compose up -d --wait --wait-timeout 120
+```
+
+Only the nginx gateway's port 5000 is public in production. This API stays on
+the internal `smtplite` Docker network, and Redis is never exposed. See
+`docs/DEPLOYMENT.md` at the repository root.
+
+**Run without compose (development only):**
+
+```bash
+docker build -t smtplite-user-server .
+docker run --rm -p 4000:4000 --env-file .env smtplite-user-server
+```
+
+**Grant administrator access:**
+
+```bash
+npm run grant-admin -- smtplitee@gmail.com --create
 ```
 
 ---
